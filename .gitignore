@@ -36,3 +36,6 @@ next-env.d.ts
 data/
 .vercel
 .env*
+
+# Hardhat compile cache (npm test)
+/cache/
