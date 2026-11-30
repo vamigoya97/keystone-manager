@@ -17,9 +17,12 @@ export const MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"
 export const CLAIM_LIMITS = {
   size: { min: 50, max: 100 },
   radius: { min: 0, max: 48 },
-  borderWidth: { min: 0, max: 8 },
+  borderWidth: { min: 0, max: 12 },
+  shadow: { min: 0, max: 100 },
+  opacity: { min: 0, max: 100 },
+  saturation: { min: 0, max: 200 },
   textSize: { min: 12, max: 20 },
-  dim: { min: 0, max: 80 },
+  dim: { min: 0, max: 100 },
   alertChars: 80,
   /** Slide button labels (secure, login, vault) sit on one line in the button. */
   labelChars: 32,
@@ -45,13 +48,16 @@ export function claimStyle(c: ClaimStyle = {}) {
   return {
     backgroundColor: c.backgroundColor,
     dim: c.dim ?? 0,
+    opacity: c.opacity ?? 100,
+    saturation: c.saturation ?? 100,
     artwork: {
       size: a.size ?? 100,
       position: a.position ?? ("center" as ArtworkPosition),
       radius: a.radius ?? 0,
       borderWidth: a.borderWidth ?? 0,
       borderColor: a.borderColor ?? "#FFFFFF",
-      shadow: a.shadow ?? true,
+      // None by default: the claim screen has always shown the artwork flat. Older true/false saves read as 50/0.
+      shadow: typeof a.shadow === "number" ? a.shadow : a.shadow ? 50 : 0,
     },
     text: { size: c.text?.size ?? 14, color: c.text?.color, align: c.text?.align ?? "center" },
     alerts: { color: c.alerts?.color, background: c.alerts?.background },
@@ -65,7 +71,7 @@ export function resolveTheme(exp: Named) {
   const t: KeystoneTheme = exp.theme ?? {};
   const alerts = t.claim?.alerts ?? {};
   return {
-    background: { media: t.background?.media, dim: 55 },
+    background: { media: t.background?.media },
     claim: {
       style: claimStyle(t.claim),
       verifying: alerts.aligning || DEFAULT_COPY.aligning,
@@ -123,13 +129,15 @@ function claim(v: unknown): ClaimStyle | undefined {
   return compact<ClaimStyle>({
     backgroundColor: hex(c.backgroundColor),
     dim: num(c.dim, L.dim),
+    opacity: num(c.opacity, L.opacity),
+    saturation: num(c.saturation, L.saturation),
     artwork: compact({
       size: num(c.artwork?.size, L.size),
       position: oneOf(c.artwork?.position, ["top", "center", "bottom"] as const),
       radius: num(c.artwork?.radius, L.radius),
       borderWidth: num(c.artwork?.borderWidth, L.borderWidth),
       borderColor: hex(c.artwork?.borderColor),
-      shadow: typeof c.artwork?.shadow === "boolean" ? c.artwork.shadow : undefined,
+      shadow: typeof c.artwork?.shadow === "boolean" ? (c.artwork.shadow ? 50 : 0) : num(c.artwork?.shadow, L.shadow),
     }),
     text: compact({ size: num(c.text?.size, L.textSize), color: hex(c.text?.color), align: oneOf(c.text?.align, ["left", "center"] as const) }),
     alerts: compact({

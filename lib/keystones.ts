@@ -11,6 +11,7 @@
  */
 
 import type { NetworkId } from "./networks";
+import type { KeystonesStyle, MenuStyle } from "./appearance";
 
 // ── Operators ───────────────────────────────────────────────────
 
@@ -48,6 +49,10 @@ export interface OperatorAppearance {
   background?: ThemeMedia;
   /** Behind this operator on the Operators page (Main Menu). Missing → background. */
   menuBackground?: ThemeMedia;
+  /** Main Menu icon size and shadow, background saturation (lib/appearance). */
+  menuStyle?: MenuStyle;
+  /** My Keystones artwork size and shadow, background saturation (lib/appearance). */
+  keystonesStyle?: KeystonesStyle;
 }
 
 export const OPERATOR_ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -197,18 +202,23 @@ export type ArtworkPosition = "top" | "center" | "bottom";
 export interface ClaimStyle {
   /** Shown behind (or instead of) the background media, as #RRGGBB. */
   backgroundColor?: string;
-  /** How much the background media is darkened, 0–80 (%). */
+  /** How much the background media is darkened, 0–100 (%); none by default. */
   dim?: number;
+  /** Background media opacity over the color, 0–100 (%); 100 as uploaded. */
+  opacity?: number;
+  /** Background media saturation, 0–200 (%); 100 as uploaded. */
+  saturation?: number;
   artwork?: {
-    /** Width as a share of the 340 px column, 50–100 (%). */
+    /** Width as a share of the claim screen's column, 50–100 (%). */
     size?: number;
     position?: ArtworkPosition;
     /** Corner radius, 0–48 px. */
     radius?: number;
-    /** Border, 0–8 px, in #RRGGBB. */
+    /** Border, 0–12 px, in #RRGGBB. */
     borderWidth?: number;
     borderColor?: string;
-    shadow?: boolean;
+    /** Shadow strength 0–100 (true/false from older saves read as 50/0). */
+    shadow?: number | boolean;
   };
   /** The description under the artwork. */
   text?: { size?: number; color?: string; align?: "left" | "center" };

@@ -10,6 +10,7 @@ import { groupOperators, useKeystones, type MemberKeystone } from "./member";
 import { ON_DARK, PLATE } from "./plate";
 import { MediaView } from "./themed";
 import MemberBackground from "./MemberBackground";
+import { STYLE_LIMITS, borderCss, iconShadow, menuStyle } from "@/lib/appearance";
 
 export default function OperatorsPage({ background, selected }: { background?: ThemeMedia; selected?: string }) {
   const { ready, authenticated, login } = usePrivy();
@@ -31,6 +32,9 @@ export function OperatorsView({ keystones, background, selected, state, error, o
   const look = ready ? current?.operator.appearance : undefined;
   // Operators has its own background when the operator set one; otherwise their My Keystones one.
   const media = look?.menuBackground ?? look?.background ?? background;
+  const style = menuStyle(look?.menuStyle);
+  // Scales with the phone like the standard 232px icon (60vw), so small screens keep the same proportions.
+  const iconWidth = `min(${style.iconSize}px, ${Math.min(86, (style.iconSize / STYLE_LIMITS.iconSize.standard) * 60).toFixed(1)}vw)`;
 
   function pick(i: number) {
     const next = (i + groups.length) % groups.length;
@@ -40,8 +44,7 @@ export function OperatorsView({ keystones, background, selected, state, error, o
 
   return (
     <div className={`relative isolate flex ${contained ? "min-h-full" : "min-h-[100dvh]"} flex-col bg-[var(--p-page)] text-[var(--p-ink)] [font-family:var(--font-plate),system-ui,sans-serif]`} style={{ ...PLATE, ...ON_DARK, "--p-page": "#0E0E0E" } as React.CSSProperties}>
-      <MemberBackground key={media?.src} media={media} />
-      {media && <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-[#0E0E0E]/40 via-transparent to-[#0E0E0E]/90" />}
+      <MemberBackground key={media?.src} media={media} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
       <h1 className="sr-only">Operators</h1>
       {!ready ? (
         <div className="mx-auto w-full max-w-3xl px-5 pt-[max(24px,calc(env(safe-area-inset-top)+12px))]">
@@ -50,8 +53,8 @@ export function OperatorsView({ keystones, background, selected, state, error, o
       ) : (
         <>
           <div id="operator-focus" role={groups.length > 1 ? "tabpanel" : undefined} className="flex flex-1 flex-col items-center justify-center gap-6 px-5 pt-[max(40px,calc(env(safe-area-inset-top)+24px))]">
-            <Link href={`/ko/${encodeURIComponent(current.operator.id)}`} aria-label={`${current.operator.name}, ${current.active.length} keystone${current.active.length === 1 ? "" : "s"}`} className="tap-bump group block rounded-full text-inherit hover:no-underline focus-visible:outline-offset-4">
-              <span className="flex aspect-square w-[min(232px,60vw)] items-center justify-center overflow-hidden rounded-full bg-white/5 text-[56px] shadow-[0_4px_12px_rgba(0,0,0,0.35),0_28px_70px_-10px_rgba(0,0,0,0.75)] transition-transform group-hover:scale-[1.02]">
+            <Link href={`/ko/${encodeURIComponent(current.operator.id)}`} aria-label={`${current.operator.name}, ${current.active.length} keystone${current.active.length === 1 ? "" : "s"}`} className="tap-bump group block text-inherit hover:no-underline focus-visible:outline-offset-4" style={{ borderRadius: `${style.iconRadius}%` }}>
+              <span className="flex aspect-square items-center justify-center overflow-hidden bg-white/5 text-[56px] transition-transform group-hover:scale-[1.02]" style={{ width: iconWidth, borderRadius: `${style.iconRadius}%`, border: borderCss(style.iconBorderWidth, style.iconBorderColor), boxShadow: iconShadow(style.iconShadow) }}>
                 {current.operator.appearance?.icon ? <MediaView media={current.operator.appearance.icon} className="h-full w-full object-cover" /> : current.operator.name.charAt(0).toUpperCase()}
               </span>
             </Link>
@@ -75,7 +78,7 @@ export function OperatorsView({ keystones, background, selected, state, error, o
                     className={`grid size-[72px] place-items-center rounded-full transition-opacity focus-visible:outline-offset-2 ${selected ? "opacity-100" : "opacity-60 hover:opacity-90"}`}
                   >
                     {/* The selected operator shows larger instead of ringed. */}
-                    <span className={`flex items-center justify-center overflow-hidden rounded-full bg-white/10 text-[20px] shadow-[0_2px_6px_rgba(0,0,0,0.35),0_10px_24px_-6px_rgba(0,0,0,0.6)] transition-[width,height] duration-200 ease-out motion-reduce:transition-none ${selected ? "size-[68px]" : "size-[48px]"}`}>
+                    <span style={{ borderRadius: `${menuStyle(operator.appearance?.menuStyle).iconRadius}%` }} className={`flex items-center justify-center overflow-hidden bg-white/10 text-[20px] shadow-[0_2px_6px_rgba(0,0,0,0.35),0_10px_24px_-6px_rgba(0,0,0,0.6)] transition-[width,height] duration-200 ease-out motion-reduce:transition-none ${selected ? "size-[68px]" : "size-[48px]"}`}>
                       {operator.appearance?.icon ? <MediaView media={operator.appearance.icon} className="h-full w-full object-cover" /> : operator.name.charAt(0).toUpperCase()}
                     </span>
                   </button>

@@ -1,0 +1,111 @@
+"use client";
+
+import GlowBars from "@/components/GlowBars";
+import { useRef, useState, type DragEvent } from "react";
+import { UploadIcon, XIcon } from "lucide-react";
+import type { useMediaUpload } from "./MediaPicker";
+
+/** The phone frame: the same size for every member-screen preview in the console. */
+export const PHONE_W = 252;
+export const PHONE_H = 460;
+export const PHONE = "relative h-[460px] w-[252px] overflow-hidden rounded-[28px] bg-[#0E0E0E] shadow-[0_0_0_6px_#262626,0_0_0_7px_rgba(255,255,255,0.12)] [font-family:var(--font-plate),system-ui,sans-serif]";
+
+/**
+ * A console card around a member-screen preview: title and save status, a
+ * 252×460 phone, a caption and note under it, then the controls and Save.
+ * Used by the operator Appearance editors and the keystone Customize tab.
+ */
+export function PhoneCard({ id, title, caption, note, status, statusTone, actions, controls, children }: { id: string; title: string; caption: string; note?: React.ReactNode; status: string; statusTone: string; actions: React.ReactNode; controls?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex w-fit flex-col gap-4 rounded-xl border bg-white/[0.03] p-5">
+      <div className="flex w-[252px] items-baseline justify-between gap-3">
+        <h2 id={id} className="text-[15px] font-semibold">{title}</h2>
+        <span role="status" className={`text-xs ${statusTone}`}>{status}</span>
+      </div>
+      <figure className="flex flex-col items-center gap-2 pt-1.5">
+        <div className={PHONE}>{children}</div>
+        <figcaption className="flex w-[252px] flex-col items-center gap-1.5 text-center">
+          <span className="text-xs text-muted-foreground">{caption}</span>
+          {note && <span className="text-[11px] leading-snug text-muted-foreground/80">{note}</span>}
+        </figcaption>
+      </figure>
+      {controls}
+      <div className="flex w-[252px] gap-2">{actions}</div>
+    </section>
+  );
+}
+
+/**
+ * One slot on the preview: click to pick a file, drop one on it, or remove what's there.
+ * An empty slot always shows its upload label; a filled one shows it on hover or focus.
+ */
+export function DropTarget({
+  label,
+  hasMedia,
+  emptyHint,
+  accept,
+  upload,
+  onRemove,
+  className,
+  hintClassName,
+  removeClassName,
+  style,
+  children,
+}: {
+  label: string;
+  hasMedia: boolean;
+  /** Shown instead of "Upload <label>" while the slot is empty. */
+  emptyHint?: string;
+  accept: string;
+  upload: ReturnType<typeof useMediaUpload>;
+  onRemove: () => void;
+  className: string;
+  hintClassName: string;
+  removeClassName: string;
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const drop = (e: DragEvent) => {
+    e.preventDefault(); e.stopPropagation(); setDragging(false);
+    const f = e.dataTransfer.files?.[0];
+    if (f) upload.upload(f);
+  };
+  return (
+    <div
+      className={`group/slot ${className}`}
+      style={style}
+      onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragging(true); }}
+      onDragLeave={(e) => { e.stopPropagation(); setDragging(false); }}
+      onDrop={drop}
+    >
+      <input ref={input} type="file" accept={accept} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload.upload(f); }} />
+      <button
+        type="button"
+        disabled={upload.busy}
+        onClick={() => input.current?.click()}
+        aria-label={`${hasMedia ? "Replace" : "Upload"} ${label}`}
+        className={`relative block size-full cursor-pointer rounded-[inherit] outline-offset-[-2px] disabled:cursor-wait ${dragging ? "outline-2 outline-dashed outline-white" : "hover:outline-1 hover:outline-dashed hover:outline-white/70 focus-visible:outline-2 focus-visible:outline-white"}`}
+      >
+        {children}
+        <span
+          className={`pointer-events-none absolute flex items-center gap-1.5 whitespace-nowrap rounded-full bg-black/70 px-2.5 py-1 font-sans text-[11px] font-medium text-white transition-opacity ${hintClassName} ${upload.busy || dragging || !hasMedia ? "opacity-100" : "opacity-0 group-hover/slot:opacity-100 group-focus-within/slot:opacity-100"}`}
+        >
+          {upload.busy ? <GlowBars size="sm" decorative /> : <UploadIcon className="size-3" />}
+          {upload.busy ? "Uploading…" : dragging ? `Drop for ${label}` : hasMedia ? `Replace ${label}` : emptyHint ?? `Upload ${label}`}
+        </span>
+      </button>
+      {hasMedia && !upload.busy && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove ${label}`}
+          className={`absolute z-10 flex size-6 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity focus-visible:opacity-100 group-hover/slot:opacity-100 ${removeClassName}`}
+        >
+          <XIcon className="size-3" />
+        </button>
+      )}
+    </div>
+  );
+}

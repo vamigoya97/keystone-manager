@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, sanitizeKeystonesStyle, sanitizeMenuStyle, saturationFilter } from "../lib/appearance";
+
+test("operators without styling keep the standard look", () => {
+  assert.deepEqual(menuStyle(undefined), { iconSize: 232, iconShadow: 50, saturation: 100, opacity: 100, dim: 0, iconBorderWidth: 0, iconBorderColor: "#FFFFFF", iconRadius: 50 });
+  assert.deepEqual(keystonesStyle({}), { keystoneSize: 208, keystoneShadow: 50, saturation: 100, opacity: 100, dim: 0, keystoneBorderWidth: 0, keystoneBorderColor: "#FFFFFF", keystoneRadius: 10 });
+  assert.equal(borderCss(0, "#FFFFFF"), undefined);
+  // Standard strength reproduces the shadows the pages used before these settings.
+  assert.equal(iconShadow(50), "0 4px 12px 0px rgba(0,0,0,0.35), 0 28px 70px -10px rgba(0,0,0,0.75)");
+  assert.equal(keystoneShadow(50), "0 2px 6px 0px rgba(0,0,0,0.22), 0 20px 44px -10px rgba(0,0,0,0.6)");
+  assert.equal(saturationFilter(100), undefined);
+});
+
+test("shadow strength: 0 removes it, higher darkens without passing opaque", () => {
+  assert.equal(keystoneShadow(0), "none");
+  assert.match(iconShadow(100), /rgba\(0,0,0,1\)/);
+  assert.equal(saturationFilter(0), "saturate(0)");
+  assert.equal(saturationFilter(150), "saturate(1.5)");
+});
+
+test("submitted styling is clamped to the limits and unknown fields dropped", () => {
+  assert.deepEqual(sanitizeMenuStyle({ iconSize: 9999, iconShadow: -5, saturation: 120.6, extra: "x" }), { iconSize: 320, iconShadow: 0, saturation: 121 });
+  assert.deepEqual(sanitizeKeystonesStyle({ keystoneSize: 10, keystoneShadow: "50", saturation: Infinity }), { keystoneSize: 120 });
+  assert.equal(sanitizeMenuStyle({}), undefined);
+  assert.equal(sanitizeKeystonesStyle([1, 2]), undefined);
+  assert.equal(sanitizeMenuStyle("big"), undefined);
+});
+
+test("borders and opacity: colors must be #RRGGBB, sizes clamp", () => {
+  assert.deepEqual(sanitizeMenuStyle({ iconBorderWidth: 40, iconBorderColor: "#ff00aa", iconRadius: 80, opacity: -1 }), { opacity: 0, iconBorderWidth: 12, iconBorderColor: "#FF00AA", iconRadius: 50 });
+  assert.deepEqual(sanitizeKeystonesStyle({ keystoneBorderColor: "red;background:url(x)", keystoneRadius: 24 }), { keystoneRadius: 24 });
+  assert.equal(borderCss(4, "#FF00AA"), "4px solid #FF00AA");
+  assert.equal(borderCss(1, "#000000", 0.5), "1px solid #000000");
+});
+
+test("backgrounds are never darkened unless the operator chooses it", () => {
+  assert.equal(menuStyle({}).dim, 0);
+  assert.equal(keystonesStyle({}).dim, 0);
+  assert.deepEqual(sanitizeMenuStyle({ dim: 140 }), { dim: 100 });
+  assert.deepEqual(sanitizeKeystonesStyle({ dim: 35 }), { dim: 35 });
+});

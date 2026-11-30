@@ -1,0 +1,162 @@
+/**
+ * Operator page styling for the two member pages an operator customizes:
+ * Main Menu (Operators) and My Keystones: sizes, shadows, borders and how
+ * strongly the background shows. Client-safe: the member pages, the
+ * console editor and the API all read the same limits and defaults.
+ *
+ * Every field is optional; a missing field means the standard look, so
+ * operators saved before these settings existed render exactly as before.
+ */
+
+export interface MenuStyle {
+  /** Round icon diameter on a phone, in px. */
+  iconSize?: number;
+  /** Icon shadow strength, 0 (none) to 100. */
+  iconShadow?: number;
+  /** Background saturation, % (0 grey, 100 as uploaded, 200 vivid). */
+  saturation?: number;
+  /** Background opacity, % (0 hides it, 100 as uploaded). */
+  opacity?: number;
+  /** How much the background is darkened, % (0 none, the standard; 100 black). */
+  dim?: number;
+  /** Icon border thickness in px; 0 is none. */
+  iconBorderWidth?: number;
+  /** Icon border color, #RRGGBB. */
+  iconBorderColor?: string;
+  /** Icon corner radius, % of its size: 50 is a circle, 0 a square. */
+  iconRadius?: number;
+}
+
+export interface KeystonesStyle {
+  /** Keystone artwork width on a phone, in px; each keeps its own proportions. */
+  keystoneSize?: number;
+  /** Keystone shadow strength, 0 (none) to 100. */
+  keystoneShadow?: number;
+  /** Background saturation, % (0 grey, 100 as uploaded, 200 vivid). */
+  saturation?: number;
+  /** Background opacity, % (0 hides it, 100 as uploaded). */
+  opacity?: number;
+  /** How much the background is darkened, % (0 none, the standard; 100 black). */
+  dim?: number;
+  /** Keystone border thickness in px; 0 is none. */
+  keystoneBorderWidth?: number;
+  /** Keystone border color, #RRGGBB. */
+  keystoneBorderColor?: string;
+  /** Keystone corner radius in px. */
+  keystoneRadius?: number;
+}
+
+export const STYLE_LIMITS = {
+  iconSize: { min: 120, max: 320, standard: 232 },
+  keystoneSize: { min: 120, max: 340, standard: 208 },
+  shadow: { min: 0, max: 100, standard: 50 },
+  saturation: { min: 0, max: 200, standard: 100 },
+  opacity: { min: 0, max: 100, standard: 100 },
+  dim: { min: 0, max: 100, standard: 0 },
+  borderWidth: { min: 0, max: 12, standard: 0 },
+  borderColor: { standard: "#FFFFFF" },
+  iconRadius: { min: 0, max: 50, standard: 50 },
+  keystoneRadius: { min: 0, max: 48, standard: 10 },
+} as const;
+
+/** Every value filled in, for rendering. */
+export function menuStyle(s?: MenuStyle): Required<MenuStyle> {
+  const L = STYLE_LIMITS;
+  return {
+    iconSize: s?.iconSize ?? L.iconSize.standard,
+    iconShadow: s?.iconShadow ?? L.shadow.standard,
+    saturation: s?.saturation ?? L.saturation.standard,
+    opacity: s?.opacity ?? L.opacity.standard,
+    dim: s?.dim ?? L.dim.standard,
+    iconBorderWidth: s?.iconBorderWidth ?? L.borderWidth.standard,
+    iconBorderColor: s?.iconBorderColor ?? L.borderColor.standard,
+    iconRadius: s?.iconRadius ?? L.iconRadius.standard,
+  };
+}
+
+export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
+  const L = STYLE_LIMITS;
+  return {
+    keystoneSize: s?.keystoneSize ?? L.keystoneSize.standard,
+    keystoneShadow: s?.keystoneShadow ?? L.shadow.standard,
+    saturation: s?.saturation ?? L.saturation.standard,
+    opacity: s?.opacity ?? L.opacity.standard,
+    dim: s?.dim ?? L.dim.standard,
+    keystoneBorderWidth: s?.keystoneBorderWidth ?? L.borderWidth.standard,
+    keystoneBorderColor: s?.keystoneBorderColor ?? L.borderColor.standard,
+    keystoneRadius: s?.keystoneRadius ?? L.keystoneRadius.standard,
+  };
+}
+
+/**
+ * A box-shadow from layers drawn at the standard strength (50). Lower fades and
+ * tightens them, higher darkens and spreads them; 0 is no shadow.
+ */
+function scaledShadow(layers: [y: number, blur: number, spread: number, alpha: number][], strength: number, scale = 1): string {
+  if (strength <= 0) return "none";
+  const k = strength / STYLE_LIMITS.shadow.standard;
+  const reach = (0.5 + 0.5 * k) * scale;
+  const px = (n: number) => `${Math.round(n * reach * 10) / 10}px`;
+  return layers.map(([y, blur, spread, a]) => `0 ${px(y)} ${px(blur)} ${px(spread)} rgba(0,0,0,${Math.min(1, Math.round(a * k * 100) / 100)})`).join(", ");
+}
+
+/** Main Menu icon shadow; `scale` shrinks it for the console's smaller preview. */
+export const iconShadow = (strength: number, scale = 1) =>
+  scaledShadow([[4, 12, 0, 0.35], [28, 70, -10, 0.75]], strength, scale);
+
+/** My Keystones artwork shadow. */
+export const keystoneShadow = (strength: number, scale = 1) =>
+  scaledShadow([[2, 6, 0, 0.22], [20, 44, -10, 0.6]], strength, scale);
+
+/** CSS border, or undefined at 0; `scale` shrinks it for the console preview. */
+export const borderCss = (width: number, color: string, scale = 1) =>
+  width > 0 ? `${Math.max(1, Math.round(width * scale * 10) / 10)}px solid ${color}` : undefined;
+
+/** CSS filter for a background at this saturation, or undefined when unchanged. */
+export const saturationFilter = (saturation: number) => (saturation === STYLE_LIMITS.saturation.standard ? undefined : `saturate(${saturation / 100})`);
+
+// ── Validation (API) ──────────────────────────────────────────────
+
+const int = (v: unknown, { min, max }: { min: number; max: number }) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : undefined;
+
+const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim().toUpperCase() : undefined);
+
+function compact<T extends object>(o: T): T | undefined {
+  const out = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Clamps a submitted Main Menu style; unknown fields are dropped. */
+export function sanitizeMenuStyle(v: unknown): MenuStyle | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const s = v as Record<string, unknown>;
+  const L = STYLE_LIMITS;
+  return compact<MenuStyle>({
+    iconSize: int(s.iconSize, L.iconSize),
+    iconShadow: int(s.iconShadow, L.shadow),
+    saturation: int(s.saturation, L.saturation),
+    opacity: int(s.opacity, L.opacity),
+    dim: int(s.dim, L.dim),
+    iconBorderWidth: int(s.iconBorderWidth, L.borderWidth),
+    iconBorderColor: hex(s.iconBorderColor),
+    iconRadius: int(s.iconRadius, L.iconRadius),
+  });
+}
+
+/** Clamps a submitted My Keystones style; unknown fields are dropped. */
+export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const s = v as Record<string, unknown>;
+  const L = STYLE_LIMITS;
+  return compact<KeystonesStyle>({
+    keystoneSize: int(s.keystoneSize, L.keystoneSize),
+    keystoneShadow: int(s.keystoneShadow, L.shadow),
+    saturation: int(s.saturation, L.saturation),
+    opacity: int(s.opacity, L.opacity),
+    dim: int(s.dim, L.dim),
+    keystoneBorderWidth: int(s.keystoneBorderWidth, L.borderWidth),
+    keystoneBorderColor: hex(s.keystoneBorderColor),
+    keystoneRadius: int(s.keystoneRadius, L.keystoneRadius),
+  });
+}

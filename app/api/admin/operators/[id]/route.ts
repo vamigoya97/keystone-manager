@@ -2,6 +2,7 @@ import { handleAuthError, requireOperator } from "@/lib/auth";
 import { getOperator, updateOperator } from "@/lib/store";
 import { sanitizeMedia } from "@/lib/theme";
 import type { Operator, OperatorAppearance, OperatorNetwork } from "@/lib/keystones";
+import { sanitizeKeystonesStyle, sanitizeMenuStyle } from "@/lib/appearance";
 import { NETWORK_IDS, WALLET_ENV_RE, isNetworkId, operatorNetworks } from "@/lib/networks";
 
 const APPEARANCE_KEYS = ["icon", "background", "menuBackground"] as const;
@@ -9,7 +10,8 @@ const APPEARANCE_KEYS = ["icon", "background", "menuBackground"] as const;
 /**
  * PATCH /api/admin/operators/:id   { appearance?, networks? }
  *
- * appearance: public artwork (icon, backgrounds).
+ * appearance: public artwork (icon, backgrounds) and page styling (menuStyle, keystonesStyle;
+ *             null or {} restores the standard look).
  * networks:   { demo?: { enabled, wallet? }, mainnet?: { enabled, wallet? } } where wallet is the
  *             NAME of a server environment variable (PRIVATE_KEY or WALLET_*), never a key.
  * Console access itself still comes from the allowlist.
@@ -42,6 +44,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       if (!media || (key === "icon" && media.kind !== "image")) return Response.json({ error: key === "icon" ? "Use an image for the operator icon" : "Use an HTTPS or IPFS image or video" }, { status: 400 });
       changes[key] = media;
     }
+    // Page styling: clamped to lib/appearance limits; null (or nothing valid) restores the standard look.
+    const styles: { menuStyle?: ReturnType<typeof sanitizeMenuStyle> | null; keystonesStyle?: ReturnType<typeof sanitizeKeystonesStyle> | null } = {};
+    const a = appearance as Record<string, unknown>;
+    if ("menuStyle" in a) styles.menuStyle = a.menuStyle === null ? null : sanitizeMenuStyle(a.menuStyle) ?? null;
+    if ("keystonesStyle" in a) styles.keystonesStyle = a.keystonesStyle === null ? null : sanitizeKeystonesStyle(a.keystonesStyle) ?? null;
     const op = await updateOperator(id, (o) => {
       if (networks) o.networks = { ...operatorNetworks(o), ...networks };
       o.appearance ??= {};
@@ -49,6 +56,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         if (!(key in changes)) continue;
         if (changes[key] === null) delete o.appearance[key];
         else o.appearance[key] = changes[key]!;
+      }
+      if (styles.menuStyle !== undefined) {
+        if (styles.menuStyle) o.appearance.menuStyle = styles.menuStyle;
+        else delete o.appearance.menuStyle;
+      }
+      if (styles.keystonesStyle !== undefined) {
+        if (styles.keystonesStyle) o.appearance.keystonesStyle = styles.keystonesStyle;
+        else delete o.appearance.keystonesStyle;
       }
     });
     return Response.json(op);

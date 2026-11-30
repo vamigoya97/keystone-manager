@@ -13,6 +13,7 @@ import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import QrCode from "./QrCode";
 import MemberBackground from "./MemberBackground";
+import { borderCss, keystoneShadow, keystonesStyle, saturationFilter, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
 /**
@@ -23,7 +24,7 @@ import { MediaView } from "./themed";
  * button. The Customize and Gallery tabs preview these same components.
  */
 
-type PlateKeystone = Omit<PublicKeystone, "galleryCount">;
+export type PlateKeystone = Omit<PublicKeystone, "galleryCount">;
 
 export type MintPhase = "idle" | "minting" | "minted" | "error";
 
@@ -77,7 +78,8 @@ function Backdrop({ keystone, children, className = "" }: { keystone: PlateKeyst
   const style = resolveTheme(keystone).claim.style;
   const media = keystone.theme?.background?.media;
   const color = style.backgroundColor;
-  const dark = !!media || (!!color && isDark(color));
+  // Faint media (low opacity) leaves the color in charge of the ink.
+  const dark = (!!media && style.opacity >= 50) || (!!color && isDark(color));
   const vars: CSSProperties = {
     ...(color ? { ["--p-page" as string]: color } : {}),
     ...(dark ? ON_DARK : {}),
@@ -86,11 +88,11 @@ function Backdrop({ keystone, children, className = "" }: { keystone: PlateKeyst
   return (
     <div className={`relative isolate bg-[var(--p-page)] text-[var(--p-ink)] ${className}`} style={vars}>
       {media && (
-        <>
-          <MediaView media={media} className="absolute inset-0 -z-10 h-full w-full object-cover" />
-          {/* At least 45% dim keeps the description and attributes readable. */}
-          <div aria-hidden className="absolute inset-0 -z-10 bg-black" style={{ opacity: Math.max(style.dim, 45) / 100 }} />
-        </>
+        <div aria-hidden className="absolute inset-0 -z-10" style={{ opacity: style.opacity / 100, filter: saturationFilter(style.saturation) }}>
+          <MediaView media={media} className="h-full w-full object-cover" />
+          {/* Darkened only as much as the operator chose (Customize → Darken); none by default. */}
+          {style.dim > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: style.dim / 100 }} />}
+        </div>
       )}
       {children}
     </div>
@@ -322,6 +324,13 @@ export function PlateClaim({
 }) {
   const [press, setPress] = useState(0);
   const t = resolveTheme(keystone).claim;
+  const art = t.style.artwork;
+  const artworkFrame: CSSProperties = {
+    width: `${art.size}%`,
+    borderRadius: art.radius || undefined,
+    border: borderCss(art.borderWidth, art.borderColor),
+    boxShadow: art.shadow ? keystoneShadow(art.shadow) : undefined,
+  };
   // Once Privy reports success the screen moves on at once: no lingering "Signing in…" while access is checked.
   const vaulting = phase === "minting" || phase === "minted" || (securing && signedIn);
   const loggingIn = securing && !vaulting;
@@ -367,16 +376,19 @@ export function PlateClaim({
             animate={{ opacity: aligning ? 0.65 : 1, y: aligning && !reducedMotion ? 5 : 0 }}
             transition={{ duration: aligned && !reducedMotion ? 0.22 : 0, ease: "easeOut" }}
           >
-            {motionSet ? (
-              <MotionArtwork
-                keystone={keystone}
-                developed={access === "chip" || status === "holder" || forging || forged}
-                checking={access === "verifying"}
-                pressKey={press}
-              />
-            ) : (
-              <TokenCard keystone={keystone} />
-            )}
+            {/* Customize → Keystone: width, corners, border and shadow. Standard is full width and flat. */}
+            <div className="mx-auto overflow-hidden" style={artworkFrame}>
+              {motionSet ? (
+                <MotionArtwork
+                  keystone={keystone}
+                  developed={access === "chip" || status === "holder" || forging || forged}
+                  checking={access === "verifying"}
+                  pressKey={press}
+                />
+              ) : (
+                <TokenCard keystone={keystone} />
+              )}
+            </div>
           </motion.div>
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto flex max-w-xl items-center justify-end gap-3 pl-5 pr-[max(20px,env(safe-area-inset-right))] pb-[max(24px,calc(env(safe-area-inset-bottom)+16px))]">
@@ -929,22 +941,22 @@ function Wave({ className = "" }: { className?: string }) {
 // ── Member home ──────────────────────────────────────────────────
 
 /** Soft lift under each keystone on the member home. */
-const TILE_SHADOW = "shadow-[0_2px_6px_rgba(0,0,0,0.22),0_20px_44px_-10px_rgba(0,0,0,0.6)]";
 
 /**
  * One keystone on the member home, at its artwork's own shape. Until the image
  * loads it holds a 4:5 frame (the usual keystone shape), so there's never an
  * empty, zero-height tile showing only its shadow.
  */
-function HomeTile({ keystone: k, index = 0 }: { keystone: MemberKeystone; index?: number }) {
+function HomeTile({ keystone: k, index = 0, frame }: { keystone: MemberKeystone; index?: number; /** Shadow, border and radius (operator setting). */ frame: CSSProperties }) {
   const [ratio, setRatio] = useState<number | null>(null);
   return (
     <Link
       href={`/x/${k.slug}/gallery`}
       title={k.name}
       aria-label={k.name}
-      className={`tap-bump block overflow-hidden rounded-[10px] focus-visible:outline-offset-2 ${TILE_SHADOW}`}
+      className="tap-bump block overflow-hidden focus-visible:outline-offset-2"
       style={{
+        ...frame,
         // Bumps take turns down the column.
         animationDelay: `${(index % 6) * 0.25}s`,
         aspectRatio: k.tokenImage ? (ratio ?? 4 / 5) : 1,
@@ -979,6 +991,7 @@ export function PlateHome({
   contained = false,
   background,
   backHref,
+  look,
 }: {
   state: "loading" | "signed-out" | "ready";
   keystones: MemberKeystone[];
@@ -987,12 +1000,20 @@ export function PlateHome({
   contained?: boolean;
   background?: ThemeMedia;
   backHref?: string;
+  /** The operator's My Keystones styling; missing → standard look. */
+  look?: KeystonesStyle;
 }) {
   const reduceMotion = useMotionReducedMotion();
+  const style = keystonesStyle(look);
+  const frame: CSSProperties = {
+    boxShadow: keystoneShadow(style.keystoneShadow),
+    border: borderCss(style.keystoneBorderWidth, style.keystoneBorderColor),
+    borderRadius: style.keystoneRadius,
+  };
 
   return (
     <div className={`relative isolate flex ${height(contained)} flex-col ${page}`} style={{ ...PLATE, ...(background ? ON_DARK : {}) }}>
-      <MemberBackground media={background} />
+      <MemberBackground media={background} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
         <header className="flex min-h-16 items-center justify-between gap-4 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
           <h1 className="sr-only">My Keystones</h1>
@@ -1017,7 +1038,7 @@ export function PlateHome({
           </p>
         ) : (
           // One column, centred, each artwork at its own proportions.
-          <div className="mx-auto flex w-full max-w-[240px] flex-col gap-8 px-4 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]">
+          <div className="mx-auto flex w-full flex-col gap-8 px-4 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]" style={{ maxWidth: style.keystoneSize + 32 }}>
             {keystones.map((k, index) => (
               <motion.div
                 key={k.slug}
@@ -1025,7 +1046,7 @@ export function PlateHome({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.28, delay: Math.min(index, 5) * 0.035, ease: "easeOut" }}
               >
-                <HomeTile keystone={k} index={index} />
+                <HomeTile keystone={k} index={index} frame={frame} />
               </motion.div>
             ))}
           </div>
