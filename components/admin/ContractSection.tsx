@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Keystone } from "@/lib/keystones";
 import { passTokenJson, type PassContent, type PassMetadata } from "@/lib/passMetadata";
 import { contractLinks } from "@/lib/links";
+import { NETWORKS, tokenNetwork, type NetworkId } from "@/lib/networks";
 import { MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS } from "@/lib/theme";
 import { useAuthedFetch } from "@/lib/useAccess";
 import TokenCard from "@/components/nfc/TokenCard";
@@ -14,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ExternalLinkIcon } from "lucide-react";
 import { Badge, Button, Notice, Panel, shortAddr, useAdminApi, useCopy } from "./ui";
 
-type Estimate = { gas: string; costEth: string; affordable: boolean };
+type Estimate = { gas: string; costEth: string; affordable: boolean; network?: NetworkId; from?: string; balanceEth?: string };
 type TxResult = { hash: string; explorerUrl: string };
 
 /** ipfs://<cid> → gateway URL for previews. */
@@ -142,8 +143,8 @@ export function ArtworkPanel({
 }
 
 /** Where to look the contract up: BaseScan (contract, token tracker, deployment, first keystone) and, on Base mainnet, OpenSea. */
-function ContractLinks({ address, deployTx, minted }: { address: string; deployTx?: string; minted: number }) {
-  const l = contractLinks(address);
+function ContractLinks({ address, network, deployTx, minted }: { address: string; network: NetworkId; deployTx?: string; minted: number }) {
+  const l = contractLinks(address, NETWORKS[network].chainId);
   const link = "inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-muted-foreground shadow-xs hover:bg-secondary hover:text-foreground hover:no-underline dark:bg-input/30";
   const scan: [string, string][] = [
     ["Contract", l.scanContract],
@@ -228,6 +229,7 @@ export default function ContractSection({
             <div className="flex gap-1.5">
               {onchain?.transferable === false && <Badge>Non-transferable</Badge>}
               {onchain && (onchain.frozen ? <Badge>Metadata locked</Badge> : <Badge tone="warn">Metadata editable</Badge>)}
+              <NetworkBadge network={tokenNetwork(token)} />
               <Badge tone="good">Live</Badge>
             </div>
           }
@@ -256,7 +258,13 @@ export default function ContractSection({
             />
           )}
           {!tokenStats && <p className="mt-4 text-sm text-muted-foreground">Couldn&apos;t reach the network to read the contract.</p>}
-          <ContractLinks address={token.address} deployTx={token.deployTx} minted={Number(tokenStats?.totalSupply ?? 0)} />
+          {token.owner && (
+            <p className="mt-4 text-xs text-muted-foreground">
+              Owned by <span className="font-mono">{shortAddr(token.owner)}</span>, the operator&apos;s {NETWORKS[tokenNetwork(token)].label} wallet
+              at deploy. Mints and changes are signed by that wallet.
+            </p>
+          )}
+          <ContractLinks address={token.address} network={tokenNetwork(token)} deployTx={token.deployTx} minted={Number(tokenStats?.totalSupply ?? 0)} />
         </Panel>
       )}
       <CreatePass
@@ -264,6 +272,7 @@ export default function ContractSection({
         pass={detail.pass}
         unsaved={unsaved}
         replacing={!!keystone.token.address}
+        networks={detail.deployNetworks ?? []}
         onDeployed={(exp, tx) => {
           setLastTx(tx);
           onChange({ keystone: exp });
@@ -279,6 +288,7 @@ function CreatePass({
   pass,
   unsaved,
   replacing,
+  networks,
   onDeployed,
 }: {
   keystone: Keystone;
@@ -286,12 +296,23 @@ function CreatePass({
   pass: Detail["pass"];
   unsaved: boolean;
   replacing: boolean;
+  /** Networks the operator may deploy to. */
+  networks: NetworkId[];
   onDeployed: (exp: Keystone, tx: TxResult) => void;
 }) {
   const api = useAdminApi();
   const [open, setOpen] = useState(!replacing);
   // Text and artwork come from the saved Details; only the contract rules are chosen here.
   const [f, setF] = useState({ freeze: false, transferable: false });
+  // Start on the keystone's current network when allowed, else demo first: mainnet is never preselected unless it's the only one.
+  const current = keystone.token.address ? tokenNetwork(keystone.token) : null;
+  const [network, setNetwork] = useState<NetworkId | null>(
+    current && networks.includes(current) ? current : networks.includes("demo") ? "demo" : networks[0] ?? null
+  );
+  useEffect(() => {
+    if (network && !networks.includes(network)) setNetwork(networks.includes("demo") ? "demo" : networks[0] ?? null);
+  }, [networks, network]);
+  const mainnet = network === "mainnet";
   const name = "error" in pass ? keystone.name : pass.name;
   const symbol = "error" in pass ? keystone.token.symbol : pass.symbol;
   const [estimate, setEstimate] = useState<Estimate | null>(null);
@@ -304,10 +325,10 @@ function CreatePass({
   // Re-estimate gas (debounced) whenever the on-chain payload changes.
   const payload = JSON.stringify(pass);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !network) return;
     setEstimating(true);
     const t = setTimeout(() => {
-      api<{ estimate: Estimate }>(url, { method: "POST", json: { ...f, estimateOnly: true } })
+      api<{ estimate: Estimate }>(url, { method: "POST", json: { ...f, network, estimateOnly: true } })
         .then((d) => {
           setEstimate(d.estimate);
           setError(null);
@@ -319,12 +340,16 @@ function CreatePass({
         .finally(() => setEstimating(false));
     }, 700);
     return () => clearTimeout(t);
-  }, [open, f, payload, url, api]);
+  }, [open, f, network, payload, url, api]);
 
   async function deploy() {
+    if (!network) return;
+    const net = NETWORKS[network];
     const lines = [
-      `Deploy "${name}" ($${symbol}) on chain?`,
-      estimate ? `Estimated cost: ~${Number(estimate.costEth).toFixed(6)} ETH from the operator wallet.` : "",
+      mainnet
+        ? `Deploy "${name}" ($${symbol}) to ${net.chainName} MAINNET?\n\nThis spends real ETH and the contract is permanent.`
+        : `Deploy "${name}" ($${symbol}) to ${net.label} (${net.chainName})?`,
+      estimate ? `Estimated cost: ~${Number(estimate.costEth).toFixed(6)} ETH from the operator's ${net.label} wallet${estimate.from ? ` (${shortAddr(estimate.from)})` : ""}.` : "",
       f.freeze ? "Metadata will be LOCKED forever and can never be edited." : "",
       f.transferable
         ? "Keystones will be TRANSFERABLE: holders can sell, gift or move them."
@@ -332,11 +357,12 @@ function CreatePass({
       replacing ? "This replaces the current contract — holders of the old token lose access." : "",
     ].filter(Boolean);
     if (!confirm(lines.join("\n\n"))) return;
+    if (mainnet && prompt(`Type MAINNET to deploy "${name}" to ${net.chainName} with real ETH.`)?.trim() !== "MAINNET") return;
 
     setDeploying(true);
     setError(null);
     try {
-      const d = await api<{ keystone: Keystone } & TxResult>(url, { method: "POST", json: f });
+      const d = await api<{ keystone: Keystone } & TxResult>(url, { method: "POST", json: { ...f, network, confirmMainnet: mainnet } });
       onDeployed(d.keystone, { hash: d.hash, explorerUrl: d.explorerUrl });
       setOpen(false);
     } catch (e: any) {
@@ -354,8 +380,8 @@ function CreatePass({
       action={!open && <Button onClick={() => setOpen(true)}>{replacing ? "New contract" : "Create"}</Button>}
     >
       <p className="text-sm leading-relaxed text-muted-foreground">
-        Deploys a <span className="text-foreground">KeystonePass</span> (ERC-721) owned by the operator
-        wallet: members claim for free and only the operator can mint. The saved details and artwork are{" "}
+        Deploys a <span className="text-foreground">KeystonePass</span> (ERC-721) owned by the operator&apos;s
+        wallet on the network you pick: members claim for free and only the operator can mint. The saved details and artwork are{" "}
         <span className="text-foreground">stored in the contract itself</span>, so wallets and marketplaces read
         the keystone straight from the chain. To change the text, edit Details above.
       </p>
@@ -368,6 +394,38 @@ function CreatePass({
             <TokenUriPreview title={`tokenURI(1) · $${symbol}`} json={passTokenJson(pass, 1)} />
           )}
           {unsaved && <Notice tone="warn">Details has unsaved changes. Save them first; the contract uses the saved details.</Notice>}
+
+          {networks.length === 0 ? (
+            <Notice tone="warn">This operator has no network turned on. Add a wallet under Networks &amp; wallets, above the keystone list.</Notice>
+          ) : (
+            <div className="grid gap-2">
+              <span className="text-sm font-medium">Network</span>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Network">
+                {networks.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={network === id}
+                    onClick={() => setNetwork(id)}
+                    className={
+                      "rounded-md border px-3 py-1.5 text-sm transition-colors " +
+                      (network === id
+                        ? id === "mainnet"
+                          ? "border-amber bg-amber/10 text-foreground"
+                          : "border-foreground bg-secondary text-foreground"
+                        : "text-muted-foreground hover:bg-secondary")
+                    }
+                  >
+                    {NETWORKS[id].label} <span className="text-muted-foreground">· {NETWORKS[id].chainName}</span>
+                  </button>
+                ))}
+              </div>
+              {mainnet && (
+                <Notice tone="warn">Mainnet uses real ETH and the contract can&apos;t be deleted. Try it on Demo first.</Notice>
+              )}
+            </div>
+          )}
 
           <label className="flex cursor-pointer items-start gap-3 text-sm">
             <Checkbox className="mt-0.5" checked={!f.transferable} onCheckedChange={(c) => set("transferable", c !== true)} />
@@ -399,7 +457,7 @@ function CreatePass({
               ) : estimate ? (
                 <>
                   ≈ <span className="text-foreground">{Number(estimate.costEth).toFixed(6)} ETH</span> paid by the
-                  operator wallet ({Number(estimate.gas).toLocaleString()} gas)
+                  operator&apos;s {network ? NETWORKS[network].label : ""} wallet ({Number(estimate.gas).toLocaleString()} gas)
                   {!estimate.affordable && <span className="text-amber"> · wallet balance too low</span>}
                 </>
               ) : null}
@@ -409,10 +467,10 @@ function CreatePass({
               <Button
                 variant="primary"
                 busy={deploying}
-                disabled={unsaved || "error" in pass || estimate?.affordable === false}
+                disabled={unsaved || "error" in pass || !network || estimate?.affordable === false}
                 onClick={deploy}
               >
-                {deploying ? "Deploying…" : "Deploy contract"}
+                {deploying ? "Deploying…" : network ? `Deploy to ${NETWORKS[network].label}` : "Deploy contract"}
               </Button>
             </div>
           </div>
@@ -626,4 +684,9 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
       <dd className="mt-0.5">{children}</dd>
     </div>
   );
+}
+
+/** Which network a contract is on; mainnet stands out. */
+export function NetworkBadge({ network }: { network: NetworkId }) {
+  return <Badge tone={network === "mainnet" ? "warn" : undefined}>{NETWORKS[network].label}</Badge>;
 }

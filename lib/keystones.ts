@@ -10,6 +10,8 @@
  * Safe to import on client and server — no secrets live here.
  */
 
+import type { NetworkId } from "./networks";
+
 // ── Operators ───────────────────────────────────────────────────
 
 /**
@@ -23,6 +25,20 @@ export interface Operator {
   name: string;
   createdAt: string;
   appearance?: OperatorAppearance;
+  /**
+   * Which networks this operator may deploy to, and the wallet it signs with on
+   * each. Missing → the legacy network with PRIVATE_KEY (see lib/networks).
+   * Operator-console only: never send it to member pages.
+   */
+  networks?: Partial<Record<NetworkId, OperatorNetwork>>;
+}
+
+/** One network's settings for an operator. */
+export interface OperatorNetwork {
+  /** May deploy new keystone contracts here. Existing contracts keep minting either way. */
+  enabled: boolean;
+  /** Name of the environment variable holding the signing key (PRIVATE_KEY or WALLET_*). Never the key. */
+  wallet?: string;
 }
 
 /** Public artwork for the operator picker and their member keystone list. */
@@ -88,6 +104,10 @@ export interface TokenConfig {
   minBalance: string;
   /** Deployment tx when the contract was deployed from the operator console. */
   deployTx?: string;
+  /** Network the contract is on. Missing → the legacy network (lib/networks). */
+  network?: NetworkId;
+  /** Wallet that owns the contract (set at deploy). Writes check the signer still matches. */
+  owner?: `0x${string}`;
 }
 
 export interface Keystone {

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, bigserial, boolean, index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
-import type { Keystone, OperatorAppearance } from "../keystones";
+import type { Keystone, Operator, OperatorAppearance } from "../keystones";
 
 /**
  * Postgres tables for lib/stores/postgres.ts. Change a table here, then run
@@ -14,6 +14,8 @@ export const operators = pgTable("operators", {
   seq: bigserial("seq", { mode: "number" }).notNull(),
   name: text("name").notNull(),
   appearance: jsonb("appearance").$type<OperatorAppearance>(),
+  /** Per-network deploy access and the env var naming each signing wallet (never a key). */
+  networks: jsonb("networks").$type<NonNullable<Operator["networks"]>>(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull(),
 });
 

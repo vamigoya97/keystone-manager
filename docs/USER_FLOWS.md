@@ -10,8 +10,9 @@ Diagrams live in [`docs/flows/`](flows/) as standalone SVGs (light and dark mode
 
 Every keystone has one link, `/x/<slug>`. A **chip tap** (`/x/<slug>/tap`, or `/t/<batch>` for an item that
 unlocks several keystones) opens a claim session, which leads to the keystone page and then the private
-gallery (`/x/<slug>/gallery`). A physical tap is the only way in. The member home at `/` lists the keystones you hold. **Operators** sign in at `/operator`. Every mint is
-signed and paid for by the operator wallet (`PRIVATE_KEY`), so members never need ETH.
+gallery (`/x/<slug>/gallery`). A physical tap is the only way in. The member home at `/` lists the keystones you hold. **Operators** sign in at `/manager`. Every mint is
+signed and paid for by the keystone's operator, with that operator's wallet for the keystone's network
+(Demo = Base Sepolia, Mainnet = Base), so members never need ETH. See **Networks and wallets** below.
 
 **Renaming a keystone moves its link.** Saving a new name in Details changes the slug to match
 (`ay.llu Live CDMX 2027` → `/x/ay-llu-live-cdmx-2027`; a taken slug gets `-2`). Old links and chips
@@ -166,16 +167,16 @@ paid by the operator wallet, with an explorer link:
 
 | | Members | Operators |
 |---|---|---|
-| Entry | `/` (member home), `/x/<slug>`, chip taps | `/operator` |
+| Entry | `/` (member home), `/x/<slug>`, chip taps | `/manager` |
 | Sign-in | Privy: SMS for holders, email for operators | Privy, **and** on the server allowlist (`OPERATOR_EMAILS`) |
 | API | `/api/k/*`, `/api/me/*`, `/api/tap`, `/api/items` | `/api/admin/*` |
 
 The operator page shell is public, but it holds no data or secrets. Everything it shows or changes goes
 through `/api/admin/*`, and every one of those routes verifies the Privy session **and** the allowlist
-on the server (`requireOperator`). A signed-in member who opens `/operator` sees "Not an operator", and
+on the server (`requireOperator`). A signed-in member who opens `/manager` sees "Not an operator", and
 their direct API calls get `403`.
 
-For an extra layer, serve the console on a separate hostname, or put `/operator` behind your host's
+For an extra layer, serve the console on a separate hostname, or put `/manager` behind your host's
 access controls (e.g. Cloudflare Access or Vercel password protection). The server checks above apply
 either way.
 
@@ -183,9 +184,11 @@ either way.
 
 | Variable | Used for |
 |---|---|
-| `PRIVATE_KEY` | Operator wallet that signs and pays for every mint and deploy |
+| `PRIVATE_KEY` | The original operator wallet; operators without network settings sign with it on the legacy network |
+| `WALLET_*` | Per-operator signing wallets, one per network (e.g. `WALLET_ACME_MAINNET`). Named in the console under Networks & wallets |
+| `RPC_URL_DEMO`, `RPC_URL_MAINNET` | Optional RPC endpoints; the public Base ones rate-limit, so set a provider URL for mainnet |
 | `PRIVY_APP_SECRET` | Server-side verification of Privy sessions |
-| `OPERATOR_EMAILS` | Who can open `/operator` |
+| `OPERATOR_EMAILS` | Who can open `/manager` |
 | `TAP_SECRET` | Signing chip URLs and claim cookies |
 | `PINATA_JWT` | Uploads (needs `org:files:write`) |
 | `NEXT_PUBLIC_PINATA_GATEWAY` | Dedicated gateway (`yourname.mypinata.cloud`), required for private files |
@@ -200,3 +203,24 @@ either way.
 - Shared Operators-page artwork is configured separately with server environment variables `OPERATORS_BACKGROUND_URL` and `OPERATORS_BACKGROUND_KIND` (`image` or `video`). Until supplied, the page uses the standard Plate background.
 - Postgres requires the new appearance migration (`npm run db:migrate`) before deploying these changes. JSON stores accept the optional appearance fields without a migration.
 - `/lab/operators` previews the real views with sample holdings in development only; it is unavailable in production.
+
+## Networks and wallets
+
+Each operator chooses, in the console's top bar (**Networks & wallets**), which networks it may deploy
+keystone contracts to: **Demo** (Base Sepolia, test ETH) and/or **Mainnet** (Base, real ETH), and which
+wallet signs on each. The console stores only the **name** of a server environment variable
+(`PRIVATE_KEY` or `WALLET_<NAME>`); the key itself lives in the host's environment (Vercel: Settings →
+Environment Variables, then redeploy). Nothing else can be named, so the signer can't be pointed at another
+secret.
+
+- **Deploy:** the contract form picks a network from the ones the operator has turned on. Mainnet needs a
+  second confirmation (type `MAINNET`). The deploying wallet owns the contract, and the keystone records its
+  network and owner.
+- **Mint, metadata, transfers:** signed by the operator's wallet for the keystone's network. If that wallet's
+  address no longer matches the recorded owner, the action is refused with an explanation instead of
+  sending a transaction that would revert. Members see a plain "can't be secured right now" message.
+- **Turning a network off** stops new deploys there only; live keystones keep minting.
+- **Moving a keystone to mainnet:** deploy a new contract on Mainnet from its Details tab. This replaces the
+  demo contract, so demo holders lose access.
+- **Older data:** operators saved before this keep the legacy network (from `NEXT_PUBLIC_GATE_CHAIN_ID`,
+  Base Sepolia by default) with `PRIVATE_KEY`; keystones without a network are on the legacy network.

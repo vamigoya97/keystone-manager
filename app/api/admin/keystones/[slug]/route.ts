@@ -6,7 +6,8 @@ import { keystonePassContent } from "@/lib/passContent";
 import { PASS_LIMITS, cleanTraits } from "@/lib/passMetadata";
 import { resolveGallery } from "@/lib/pinata/private";
 import { sanitizeTheme } from "@/lib/theme";
-import { canonicalSlug, getKeystone, listMembers, renameKeystone, updateKeystone } from "@/lib/store";
+import { canonicalSlug, getKeystone, getOperator, listMembers, renameKeystone, updateKeystone } from "@/lib/store";
+import { NETWORKS, deployableNetworks, isNetworkId, tokenNetwork, type NetworkId } from "@/lib/networks";
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -14,7 +15,8 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /**
  * GET → full keystone (gallery with signed URLs), token stats, members,
- * and `pass`: the metadata it would commit on chain now (or the Details error).
+ * `pass`: the metadata it would commit on chain now (or the Details error), and
+ * `deployNetworks`: where its operator may deploy a contract.
  */
 export async function GET(req: Request, { params }: Ctx) {
   try {
@@ -23,13 +25,14 @@ export async function GET(req: Request, { params }: Ctx) {
     const exp = await getKeystone(slug);
     if (!exp) return Response.json({ error: "Not found" }, { status: 404 });
 
-    const [stats, members, gallery, pass] = await Promise.all([
+    const [stats, members, gallery, pass, operator] = await Promise.all([
       tokenStats(exp.token).catch(() => null),
       listMembers(slug),
       resolveGallery(exp.gallery).catch(() => exp.gallery.map((g) => ({ ...g, key: g.src }))),
       keystonePassContent(exp, req),
+      getOperator(exp.operatorId),
     ]);
-    return Response.json({ keystone: { ...exp, gallery }, tokenStats: stats, members, pass });
+    return Response.json({ keystone: { ...exp, gallery }, tokenStats: stats, members, pass, deployNetworks: deployableNetworks(operator) });
   } catch (err) {
     return handleAuthError(err);
   }
@@ -79,6 +82,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (token?.minBalance !== undefined && !/^\d{1,40}$/.test(String(token.minBalance))) {
       return Response.json({ error: "Minimum balance must be a whole number" }, { status: 400 });
     }
+    if (token?.network !== undefined) {
+      if (!isNetworkId(token.network)) return Response.json({ error: "Network must be demo or mainnet" }, { status: 400 });
+      const current = await getKeystone(slug);
+      if (current?.token.deployTx && tokenNetwork(current.token) !== token.network) {
+        return Response.json({ error: "A contract deployed from the console stays on its network" }, { status: 409 });
+      }
+      if (current && !deployableNetworks(await getOperator(current.operatorId)).includes(token.network)) {
+        return Response.json({ error: `This operator isn't set up for ${NETWORKS[token.network as NetworkId].label}` }, { status: 409 });
+      }
+    }
 
     let renamed = false;
     const updated = await updateKeystone(slug, (e) => {
@@ -109,7 +122,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
       // Replaces the whole theme; unknown keys and invalid values are dropped.
       if (body.theme !== undefined) e.theme = sanitizeTheme(body.theme);
       if (token) {
-        if ("address" in token) e.token.address = token.address || undefined;
+        if ("address" in token && (token.address || undefined) !== e.token.address) {
+          e.token.address = token.address || undefined;
+          // A linked contract's owner isn't known; the owner check applies to console deploys.
+          e.token.owner = undefined;
+        }
+        if (token.network) e.token.network = token.network;
         if (token.standard) e.token.standard = token.standard;
         if (str(token.symbol, 12)) e.token.symbol = str(token.symbol, 12)!.toUpperCase();
         if (token.minBalance !== undefined) e.token.minBalance = String(token.minBalance);

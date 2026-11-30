@@ -12,31 +12,21 @@ import {
   type Operator,
 } from "@/lib/keystones";
 import type { PassContent, PassMetadata } from "@/lib/passMetadata";
-import { CheckCircle2Icon, ChevronDownIcon, CopyIcon, ExternalLinkIcon, LogOutIcon, MailIcon } from "lucide-react";
+import type { NetworkId } from "@/lib/networks";
+import { CheckCircle2Icon, ExternalLinkIcon, LogOutIcon, MailIcon } from "lucide-react";
 import { Button as UiButton } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { Badge, Button, ConsoleRoot, Field, Notice, TabBar, shortAddr, useAdminApi, useCopy } from "./ui";
+import { Button, ConsoleRoot, Field, Notice, TabBar, shortAddr, useAdminApi } from "./ui";
 import GalleryTab from "./GalleryTab";
 import MembersTab from "./MembersTab";
 import DetailsTab from "./DetailsTab";
 import CustomizeTab from "./CustomizeTab";
 import ItemsTab from "./ItemsTab";
 import OperatorPanel, { PhaseBadge, newestFirst, type AdminKeystone } from "./OperatorPanel";
-
-type Wallet =
-  | {
-      address: string;
-      chain: string;
-      balanceEth: string;
-      costPerMintEth: string;
-      mintsRemaining: number | null;
-      explorerUrl: string;
-    }
-  | { error: string };
+import { OperatorWalletsMenu, type OperatorWalletMap } from "./OperatorWallets";
 
 export type Detail = {
   keystone: Keystone;
@@ -54,12 +44,13 @@ export type Detail = {
   members: Member[];
   /** What this keystone would commit on chain now, from its saved Details (or why it can't). */
   pass: PassContent | { error: string };
+  /** Networks its operator may deploy a contract to. */
+  deployNetworks: NetworkId[];
 };
 
 const TABS = ["Details", "Customize", "Gallery", "Items", "Members"] as const;
 type Tab = (typeof TABS)[number];
 
-const LOW_RUNWAY = 50;
 const OPERATOR_KEY = "operator.selected";
 
 /** The console at /manager: Privy sign-in and the operator check, then the console itself. */
@@ -128,7 +119,7 @@ export function OperatorConsole({
   const [operatorId, setOperatorId] = useState<string | null>(null);
   const [keystones, setKeystones] = useState<AdminKeystone[]>([]);
   const [itemBatches, setItemBatches] = useState<ItemBatch[]>([]);
-  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [wallets, setWallets] = useState<OperatorWalletMap>({});
   const [gateError, setGateError] = useState<{ status?: number; message: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -141,14 +132,14 @@ export function OperatorConsole({
 
   const loadOverview = useCallback(async () => {
     try {
-      const data = await api<{ operators: Operator[]; keystones: AdminKeystone[]; itemBatches: ItemBatch[]; wallet: Wallet }>(
+      const data = await api<{ operators: Operator[]; keystones: AdminKeystone[]; itemBatches: ItemBatch[]; wallets: OperatorWalletMap }>(
         "/api/admin/overview"
       );
       loaded.current = true;
       setOperators(data.operators);
       setKeystones(data.keystones);
       setItemBatches(data.itemBatches ?? []);
-      setWallet(data.wallet);
+      setWallets(data.wallets ?? {});
       setGateError(null);
       setOperatorId((current) => {
         if (current && data.operators.some((o) => o.id === current)) return current;
@@ -227,7 +218,18 @@ export function OperatorConsole({
             <Logo small />
             <span className="text-sm font-semibold">Operator console</span>
             <Separator orientation="vertical" className="!h-5" />
-            <GasWalletMenu wallet={wallet} />
+            {operator && (
+              <OperatorWalletsMenu
+                key={operator.id}
+                operator={operator}
+                wallets={wallets[operator.id]}
+                onSaved={(op) => {
+                  setOperators((list) => list?.map((o) => (o.id === op.id ? op : o)) ?? list);
+                  // Fresh balances for the new wallets, and the deploy form's network list.
+                  onChange();
+                }}
+              />
+            )}
           </div>
           <UiButton variant="ghost" size="sm" onClick={onSignOut}>
             <LogOutIcon />
@@ -403,71 +405,6 @@ function NewOperator({ onClose, onCreated }: { onClose: () => void; onCreated: (
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * The operator wallet that pays every mint, as a compact button in the top bar
- * (balance, plus a warning when it's low or unreachable) that opens the details.
- */
-function GasWalletMenu({ wallet }: { wallet: Wallet | null }) {
-  const { copy, copied } = useCopy();
-  if (!wallet) return null;
-  const failed = "error" in wallet;
-  const low = !failed && wallet.mintsRemaining !== null && wallet.mintsRemaining < LOW_RUNWAY;
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <UiButton variant="outline" size="sm" className={cn("rounded-full", failed && "text-destructive", low && "text-amber")}>
-          <span aria-hidden className={cn("size-1.5 rounded-full", failed ? "bg-destructive" : low ? "bg-amber" : "bg-emerald")} />
-          {failed ? (
-            "Gas wallet unavailable"
-          ) : (
-            <>
-              <span className="font-mono tabular-nums">{Number(wallet.balanceEth).toFixed(4)} ETH</span>
-              <span className="hidden text-muted-foreground sm:inline">Gas wallet</span>
-              {low && <span className="font-medium">Low</span>}
-            </>
-          )}
-          <ChevronDownIcon className="text-muted-foreground" />
-        </UiButton>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80">
-        {failed ? (
-          <Notice tone="bad">{wallet.error}</Notice>
-        ) : (
-          <div className="grid gap-3">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              Gas wallet on {wallet.chain}
-              {low && <Badge tone="warn">Low</Badge>}
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-semibold tabular-nums">{Number(wallet.balanceEth).toFixed(4)}</span>
-              <span className="text-sm text-muted-foreground">ETH</span>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Pays every member mint: about{" "}
-              <span className={low ? "text-amber" : "text-foreground"}>{wallet.mintsRemaining?.toLocaleString() ?? "—"} mints</span> left at
-              current gas.
-            </p>
-            <div className="flex items-center gap-2">
-              <UiButton variant="outline" size="sm" className="flex-1 font-mono" onClick={() => copy(wallet.address)} title="Copy address to fund this wallet">
-                <CopyIcon />
-                {copied === wallet.address ? "Copied" : shortAddr(wallet.address)}
-              </UiButton>
-              <UiButton variant="ghost" size="sm" asChild>
-                <a href={wallet.explorerUrl} target="_blank" rel="noopener noreferrer">
-                  Explorer
-                  <ExternalLinkIcon />
-                </a>
-              </UiButton>
-            </div>
-            <p className="text-xs text-muted-foreground">Send {wallet.chain} ETH to this address to top it up.</p>
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
   );
 }
 

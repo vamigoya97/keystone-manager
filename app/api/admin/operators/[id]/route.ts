@@ -1,11 +1,19 @@
 import { handleAuthError, requireOperator } from "@/lib/auth";
 import { getOperator, updateOperator } from "@/lib/store";
 import { sanitizeMedia } from "@/lib/theme";
-import type { OperatorAppearance } from "@/lib/keystones";
+import type { Operator, OperatorAppearance, OperatorNetwork } from "@/lib/keystones";
+import { NETWORK_IDS, WALLET_ENV_RE, isNetworkId, operatorNetworks } from "@/lib/networks";
 
 const APPEARANCE_KEYS = ["icon", "background", "menuBackground"] as const;
 
-/** Update only public presentation settings. Operator access uses the console allowlist. */
+/**
+ * PATCH /api/admin/operators/:id   { appearance?, networks? }
+ *
+ * appearance: public artwork (icon, backgrounds).
+ * networks:   { demo?: { enabled, wallet? }, mainnet?: { enabled, wallet? } } where wallet is the
+ *             NAME of a server environment variable (PRIVATE_KEY or WALLET_*), never a key.
+ * Console access itself still comes from the allowlist.
+ */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await requireOperator(req);
@@ -13,7 +21,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (!(await getOperator(id))) return Response.json({ error: "Operator not found" }, { status: 404 });
     let body: unknown;
     try { body = await req.json(); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
+    const networksIn = (body as { networks?: unknown } | null)?.networks;
+    let networks: Operator["networks"] | undefined;
+    if (networksIn !== undefined) {
+      const parsed = parseNetworks(networksIn);
+      if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
+      networks = parsed.value;
+    }
     const appearance = (body as { appearance?: unknown } | null)?.appearance;
+    if (appearance === undefined && networks) {
+      return Response.json(await updateOperator(id, (o) => { o.networks = { ...operatorNetworks(o), ...networks }; }));
+    }
     if (!appearance || typeof appearance !== "object" || Array.isArray(appearance)) return Response.json({ error: "Appearance is required" }, { status: 400 });
     const changes: Partial<Record<keyof OperatorAppearance, ReturnType<typeof sanitizeMedia> | null>> = {};
     for (const key of APPEARANCE_KEYS) {
@@ -25,6 +43,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       changes[key] = media;
     }
     const op = await updateOperator(id, (o) => {
+      if (networks) o.networks = { ...operatorNetworks(o), ...networks };
       o.appearance ??= {};
       for (const key of APPEARANCE_KEYS) {
         if (!(key in changes)) continue;
@@ -34,4 +53,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     });
     return Response.json(op);
   } catch (err) { return handleAuthError(err); }
+}
+
+function parseNetworks(input: unknown): { value: NonNullable<Operator["networks"]> } | { error: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "Networks must be an object" };
+  const out: NonNullable<Operator["networks"]> = {};
+  for (const [key, raw] of Object.entries(input)) {
+    if (!isNetworkId(key)) return { error: `Unknown network "${key}" (use ${NETWORK_IDS.join(" or ")})` };
+    if (!raw || typeof raw !== "object") return { error: `Settings for ${key} must be an object` };
+    const { enabled, wallet } = raw as { enabled?: unknown; wallet?: unknown };
+    if (typeof enabled !== "boolean") return { error: `Say whether ${key} is on` };
+    const name = typeof wallet === "string" ? wallet.trim().toUpperCase() : wallet == null ? "" : null;
+    if (name === null) return { error: `The ${key} wallet must be a variable name` };
+    if (name && !WALLET_ENV_RE.test(name)) {
+      return { error: `Wallet variables are PRIVATE_KEY or start with WALLET_ (letters, digits, _). Got "${name}".` };
+    }
+    if (enabled && !name) return { error: `Add a wallet variable before turning ${key} on` };
+    const value: OperatorNetwork = { enabled };
+    if (name) value.wallet = name;
+    out[key] = value;
+  }
+  return { value: out };
 }

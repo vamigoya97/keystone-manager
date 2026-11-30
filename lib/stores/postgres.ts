@@ -280,7 +280,7 @@ async function withClaimLock<T>(unsorted: string[], fn: () => Promise<T>): Promi
 
 // ── Operators ──────────────────────────────────────────────────
 
-const toOperator = (r: typeof operators.$inferSelect): Operator => ({ id: r.id, name: r.name, createdAt: iso(r.createdAt), ...(r.appearance ? { appearance: r.appearance } : {}) });
+const toOperator = (r: typeof operators.$inferSelect): Operator => ({ id: r.id, name: r.name, createdAt: iso(r.createdAt), ...(r.appearance ? { appearance: r.appearance } : {}), ...(r.networks ? { networks: r.networks } : {}) });
 
 async function listOperators(): Promise<Operator[]> {
   return (await getDb().select().from(operators).orderBy(asc(operators.seq))).map(toOperator);
@@ -294,7 +294,7 @@ async function getOperator(id: string): Promise<Operator | undefined> {
 async function createOperator(op: Operator): Promise<void> {
   const rows = await getDb()
     .insert(operators)
-    .values({ id: op.id, name: op.name, createdAt: op.createdAt, appearance: op.appearance })
+    .values({ id: op.id, name: op.name, createdAt: op.createdAt, appearance: op.appearance, networks: op.networks })
     .onConflictDoNothing()
     .returning({ id: operators.id });
   if (!rows.length) throw new Error(`"${op.id}" already exists`);
@@ -306,7 +306,7 @@ async function updateOperator(id: string, fn: (operator: Operator) => void): Pro
     if (!row) throw new Error("Operator not found");
     const op = toOperator(row);
     fn(op);
-    await tx.update(operators).set({ appearance: op.appearance ?? null }).where(eq(operators.id, id));
+    await tx.update(operators).set({ appearance: op.appearance ?? null, networks: op.networks ?? null }).where(eq(operators.id, id));
     return op;
   });
 }

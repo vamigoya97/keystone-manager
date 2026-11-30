@@ -71,6 +71,7 @@ const nextConfig = {
   // /o/<id> → /ko/<id>. Old links and bookmarks still land (query strings carry over).
   async redirects() {
     return [
+      { source: "/operator", destination: "/manager", permanent: false },
       { source: "/operators", destination: "/o", permanent: false },
       { source: "/o/:id", destination: "/ko/:id", permanent: false },
     ];

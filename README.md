@@ -53,8 +53,10 @@ other ports.
 | --- | --- |
 | `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Privy auth (client + server token verification) |
 | `OPERATOR_EMAILS` | Comma-separated operator emails for `/operator`. Operators sign in by email only; keystone holders by SMS only (`lib/signIn.ts`) |
-| `PRIVATE_KEY` | Operator wallet: deploys keystone contracts and pays every mint |
-| `NEXT_PUBLIC_GATE_CHAIN_ID` | `84532` Base Sepolia (default) or `8453` Base |
+| `PRIVATE_KEY` | Original operator wallet; the default for operators without network settings |
+| `WALLET_*` | Per-operator wallets per network (e.g. `WALLET_ACME_MAINNET`), named in the console under Networks & wallets |
+| `RPC_URL_DEMO`, `RPC_URL_MAINNET` | Optional RPC URLs (recommended for mainnet; the public endpoints rate-limit) |
+| `NEXT_PUBLIC_GATE_CHAIN_ID` | Legacy network for older keystones and operators: `84532` Base Sepolia (default) or `8453` Base |
 | `PINATA_JWT`, `NEXT_PUBLIC_PINATA_GATEWAY` | Private gallery files and public token art |
 | `TAP_SECRET` | HMAC key for static chip links |
 | `NTAG_MASTER_KEY` | Master key for NTAG 424 DNA chips (per-keystone keys are derived) |

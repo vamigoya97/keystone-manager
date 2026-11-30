@@ -421,6 +421,60 @@ html, body {
   font-size: 14px;
   font-weight: 600;
 }
+/* Manager email sign-in: give the address its full row and keep Submit below it.
+   Privy's embedded layout otherwise reserves most of a small field for the action. */
+#privy-modal-content label:has(> input[type="email"]) {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#privy-modal-content label:has(> input[type="email"]) > input[type="email"] {
+  grid-column: 1;
+  grid-row: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 56px;
+  padding: 12px 16px 12px 52px;
+  border: 1px solid var(--keystone-hairline);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.08);
+}
+#privy-modal-content label:has(> input[type="email"]) > [class*="LoginMethodIconWrapper-"] {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  transform: none;
+}
+#privy-modal-content label:has(> input[type="email"]) > button {
+  position: relative;
+  inset: auto;
+  transform: none;
+  grid-column: 1;
+  grid-row: 2;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+}
+/* The SDK gives the disabled label its own foreground color; inherit the
+   white button's dark ink, without overriding the SDK's loading visibility. */
+#privy-modal-content [class*="StyledEmbeddedButton-"] > span:first-child {
+  color: inherit;
+}
+#privy-modal-content label:has(> input[type="email"]) > button:disabled {
+  opacity: 0.55;
+}
+
 #privy-modal-content [class*="LoginMethodButton-"] { border-radius: 14px; }
 #privy-modal-content [class*="LoginMethodButton-"]:hover { border-color: rgb(255 255 255 / 0.4); background-color: rgb(255 255 255 / 0.12); }
 #privy-modal-content [class*="LoginMethodIconWrapper-"] { border-radius: 10px; background-color: rgb(255 255 255 / 0.1); }

@@ -115,6 +115,10 @@ export function handleAuthError(err: unknown): Response {
   if (err instanceof AuthError) {
     return Response.json({ error: err.message }, { status: err.status });
   }
+  // Wallet / network setup problems (lib/signer, lib/wallet-client): the operator can fix these.
+  if (err instanceof Error && (err as { userFacing?: boolean }).userFacing) {
+    return Response.json({ error: err.message }, { status: 409 });
+  }
   const message = err instanceof Error ? err.message : "Request failed";
   console.error(err);
   return Response.json({ error: message }, { status: 500 });

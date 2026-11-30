@@ -34,7 +34,7 @@ example keystones stay editable.
 
 | # | Step | Expect |
 |---|---|---|
-| 1.1 | Sign in at `/operator` with the operator account; then with a non-allowlisted account | Operator sees the library; others are refused |
+| 1.1 | Sign in at `/manager` with the operator account; then with a non-allowlisted account | Operator sees the library; others are refused |
 | 1.2 | Operator dropdown, then List / Icons | One operator at a time; its keystones newest first (by creation date), no time groups |
 | 1.3 | **New keystone** (name and URL only), twice | Both created; the newest appears first and opens automatically |
 | 1.4 | Details: edit name and save | Slug changes to match (`-2` if taken); old `/x/<old-slug>` redirects; the console follows the new slug |

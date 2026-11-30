@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { keystonePhase } from "@/lib/keystones";
+import { deployableNetworks, operatorNetworks, NETWORK_IDS, NETWORKS } from "@/lib/networks";
 import { passContent } from "@/lib/passMetadata";
 import { resolveGallery } from "@/lib/pinata/private";
 import { listItemBatches, listKeystones, listMembers, listOperators } from "@/lib/store";
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function LabConsolePage() {
   if (process.env.NODE_ENV === "production") notFound();
 
-  const all = await listKeystones();
+  const [all, operators] = await Promise.all([listKeystones(), listOperators()]);
   const keystones = await Promise.all(
     all.map(async (exp) => {
       const members = await listMembers(exp.slug);
@@ -30,6 +31,7 @@ export default async function LabConsolePage() {
           tokenStats: null,
           members,
           pass: passContent(exp, { baseUrl: "http://localhost:3000" }),
+          deployNetworks: deployableNetworks(operators.find((o) => o.id === exp.operatorId)),
         },
       };
     })
@@ -37,18 +39,33 @@ export default async function LabConsolePage() {
 
   const data: LabConsoleData = {
     overview: {
-      operators: await listOperators(),
+      operators,
       keystones: keystones.map((k) => k.summary),
       itemBatches: await listItemBatches(),
-      // A made-up gas wallet so the header menu shows its normal state.
-      wallet: {
-        address: "0x0000000000000000000000000000000000000000",
-        chain: "Base Sepolia",
-        balanceEth: "0.0421",
-        costPerMintEth: "0.0000052",
-        mintsRemaining: 8096,
-        explorerUrl: "https://sepolia.basescan.org",
-      },
+      // Made-up balances for each operator's configured wallets, so the header menu shows its normal state.
+      wallets: Object.fromEntries(
+        operators.map((op) => {
+          const nets = operatorNetworks(op);
+          return [
+            op.id,
+            Object.fromEntries(
+              NETWORK_IDS.filter((n) => nets[n].wallet).map((network) => [
+                network,
+                {
+                  network,
+                  wallet: nets[network].wallet,
+                  address: "0x0000000000000000000000000000000000000000",
+                  chain: NETWORKS[network].chainName,
+                  balanceEth: network === "mainnet" ? "0.0120" : "0.0421",
+                  costPerMintEth: "0.0000052",
+                  mintsRemaining: network === "mainnet" ? 2307 : 8096,
+                  explorerUrl: NETWORKS[network].scan,
+                },
+              ])
+            ),
+          ];
+        })
+      ),
     },
     details: Object.fromEntries(keystones.map((k) => [k.summary.slug, k.detail])),
   };

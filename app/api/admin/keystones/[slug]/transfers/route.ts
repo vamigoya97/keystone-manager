@@ -2,6 +2,8 @@ import type { Address } from "viem";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
 import { freezePassTransferRule, readPassMetadata, setPassTransferable } from "@/lib/chain";
 import { getKeystone, canonicalSlug } from "@/lib/store";
+import { keystoneSigner } from "@/lib/signer";
+import { tokenNetwork } from "@/lib/networks";
 
 /**
  * POST /api/admin/keystones/:slug/transfers
@@ -20,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     }
 
     const address = exp.token.address as Address;
-    const current = await readPassMetadata(address);
+    const current = await readPassMetadata(tokenNetwork(exp.token), address);
     if (!current || current.transferable === null) {
       return Response.json(
         { error: "This contract doesn't support transfer controls. Deploy a new keystone contract to use them." },
@@ -32,7 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     }
 
     const body = (await req.json().catch(() => ({}))) as { action?: string; transferable?: unknown };
-    if (body.action === "freeze") return Response.json(await freezePassTransferRule(address));
+    if (body.action === "freeze") return Response.json(await freezePassTransferRule(await keystoneSigner(exp), address));
     if (body.action === "set" && typeof body.transferable === "boolean") {
       if (body.transferable === current.transferable) {
         return Response.json(
@@ -40,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
           { status: 409 }
         );
       }
-      return Response.json(await setPassTransferable(address, body.transferable));
+      return Response.json(await setPassTransferable(await keystoneSigner(exp), address, body.transferable));
     }
     return Response.json({ error: "Unknown action" }, { status: 400 });
   } catch (err: any) {

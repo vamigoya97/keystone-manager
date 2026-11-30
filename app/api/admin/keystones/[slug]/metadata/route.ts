@@ -3,6 +3,8 @@ import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
 import { freezePassMetadata, readPassMetadata, setPassMetadata } from "@/lib/chain";
 import { keystonePassContent } from "@/lib/passContent";
 import { getKeystone, canonicalSlug } from "@/lib/store";
+import { keystoneSigner } from "@/lib/signer";
+import { tokenNetwork } from "@/lib/networks";
 
 /**
  * POST /api/admin/keystones/:slug/metadata
@@ -10,7 +12,7 @@ import { getKeystone, canonicalSlug } from "@/lib/store";
  *                          saved Details, artwork, links and attributes) to the contract
  *   { action: "freeze" }   lock the on-chain metadata forever
  *
- * Gas is paid by the operator wallet. Name and symbol are fixed at deploy.
+ * Gas is paid by the operator's wallet on the keystone's network. Name and symbol are fixed at deploy.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -23,7 +25,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     }
 
     const address = exp.token.address as Address;
-    const current = await readPassMetadata(address);
+    const current = await readPassMetadata(tokenNetwork(exp.token), address);
     if (!current) {
       return Response.json(
         { error: "This contract doesn't support on-chain metadata (not a KeystonePass)" },
@@ -37,14 +39,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
     if (body.action === "freeze") {
-      return Response.json(await freezePassMetadata(address));
+      return Response.json(await freezePassMetadata(await keystoneSigner(exp), address));
     }
 
     if (body.action === "update") {
       const content = await keystonePassContent(exp, req);
       if ("error" in content) return Response.json({ error: content.error }, { status: 400 });
 
-      const result = await setPassMetadata(address, { ...content.metadata, image: content.metadata.image || current.image });
+      const result = await setPassMetadata(await keystoneSigner(exp), address, { ...content.metadata, image: content.metadata.image || current.image });
       return Response.json(result);
     }
 

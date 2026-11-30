@@ -15,6 +15,13 @@
       "when": 1795590458968,
       "tag": "0001_operator_appearance",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795986555621,
+      "tag": "0002_operator_networks",
+      "breakpoints": true
     }
   ]
 }

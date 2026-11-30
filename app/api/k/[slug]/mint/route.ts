@@ -2,6 +2,7 @@ import type { Address } from "viem";
 import { getUser, handleAuthError } from "@/lib/auth";
 import { checkAccess } from "@/lib/access";
 import { mintTo } from "@/lib/chain";
+import { keystoneSigner } from "@/lib/signer";
 import { ClaimBusyError, findMember, getKeystone, upsertMember, canonicalSlug, withClaimLock } from "@/lib/store";
 import { getTapSession } from "@/lib/tap";
 
@@ -9,7 +10,7 @@ import { getTapSession } from "@/lib/tap";
  * POST /api/k/:slug/mint   (Authorization: Bearer <privy token>)
  *
  * Mints the keystone to the signed-in user's wallet.
- * The operator wallet signs and pays all gas — the user pays nothing.
+ * The operator's wallet on the keystone's network signs and pays all gas — the user pays nothing.
  *
  * Rules:
  *  - requires a claim session from a chip tap
@@ -78,12 +79,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
           return Response.json({ demo: true });
         }
 
-        const { hash, explorerUrl } = await mintTo(exp.token, record.address as Address);
+        const { hash, explorerUrl } = await mintTo(await keystoneSigner(exp), exp.token, record.address as Address);
         await upsertMember({ ...record, txHash: hash });
         return Response.json({ hash, explorerUrl });
       }
     );
   } catch (err: any) {
+    // Wallet setup problems are for operators; members get a plain message.
+    if (err instanceof Error && (err as { userFacing?: boolean }).userFacing) {
+      console.error("Mint blocked by wallet setup:", err.message);
+      return Response.json({ error: "This keystone can't be secured right now. Try again later." }, { status: 503 });
+    }
     if (err instanceof ClaimBusyError) {
       return Response.json({ error: "This item is already being secured. Try again in a moment." }, { status: 409 });
     }

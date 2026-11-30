@@ -9,14 +9,22 @@ import {
 import type { TokenConfig } from "./keystones";
 import passArtifact from "./keystone-pass.json";
 import type { PassMetadata } from "./passMetadata";
+import { NETWORKS, tokenNetwork, type NetworkId } from "./networks";
+import type { Signer } from "./wallet-client";
+
+export type { Signer } from "./wallet-client";
 
 /**
- * Server-only chain helpers. Every write is signed and paid for by the
- * operator wallet (PRIVATE_KEY) so holders never need ETH.
+ * Server-only chain helpers. Every write is signed and paid for by an operator
+ * wallet (see lib/signer) so holders never need ETH. Reads use the network the
+ * keystone's contract is on.
  */
 
-// Lazy so routes that never touch the chain (demo mode) don't need PRIVATE_KEY.
-const clients = () => import("./wallet-client");
+// Lazy so routes that never touch the chain (no contract yet) don't load viem clients.
+const wc = () => import("./wallet-client");
+const clients = async (signer: Signer) => (await wc()).clientsFor(signer);
+const reader = async (network: NetworkId) => (await wc()).publicClientFor(network);
+const scan = (network: NetworkId) => NETWORKS[network].scan;
 
 const MINT_ABI = {
   erc20: parseAbi(["function mint(address to, uint256 quantity) payable"]),
@@ -37,7 +45,7 @@ export async function holdsToken(
   { strict = false } = {}
 ): Promise<boolean> {
   if (!token.address || wallets.length === 0) return false;
-  const { publicClient } = await clients();
+  const publicClient = await reader(tokenNetwork(token));
   const min = BigInt(token.minBalance);
   const balances = await Promise.all(
     wallets.map((w) => {
@@ -53,8 +61,8 @@ export async function holdsToken(
   return balances.some((b) => b >= min);
 }
 
-export async function mintTo(token: TokenConfig, to: Address) {
-  const { walletClient, publicClient } = await clients();
+export async function mintTo(signer: Signer, token: TokenConfig, to: Address) {
+  const { walletClient, publicClient } = await clients(signer);
   const hash =
     token.standard === "erc20"
       ? await walletClient.writeContract({
@@ -71,7 +79,7 @@ export async function mintTo(token: TokenConfig, to: Address) {
         });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error("Mint reverted on chain");
-  return { hash, explorerUrl: `${explorerBase(publicClient.chain)}/tx/${hash}` };
+  return { hash, explorerUrl: `${scan(signer.network)}/tx/${hash}` };
 }
 
 export interface PassDeploy {
@@ -87,8 +95,8 @@ export interface PassDeploy {
 const passAbi = passArtifact.abi;
 const passBytecode = passArtifact.bytecode as `0x${string}`;
 
-async function passDeployData(p: PassDeploy) {
-  const { walletClient } = await clients();
+async function passDeployData(signer: Signer, p: PassDeploy) {
+  const { walletClient } = await clients(signer);
   return encodeDeployData({
     abi: passAbi,
     bytecode: passBytecode,
@@ -97,35 +105,43 @@ async function passDeployData(p: PassDeploy) {
 }
 
 /** Gas + ETH the operator wallet would pay to deploy this pass. */
-export async function estimatePassDeploy(p: PassDeploy) {
-  const { walletClient, publicClient } = await clients();
+export async function estimatePassDeploy(signer: Signer, p: PassDeploy) {
+  const { walletClient, publicClient } = await clients(signer);
   const [gas, gasPrice, balance] = await Promise.all([
-    publicClient.estimateGas({ account: walletClient.account, data: await passDeployData(p) }),
+    publicClient.estimateGas({ account: walletClient.account, data: await passDeployData(signer, p) }),
     publicClient.getGasPrice(),
     publicClient.getBalance({ address: walletClient.account.address }),
   ]);
   const cost = gas * gasPrice;
-  return { gas: gas.toString(), costEth: formatEther(cost), affordable: balance >= cost };
+  return {
+    gas: gas.toString(),
+    costEth: formatEther(cost),
+    affordable: balance >= cost,
+    network: signer.network,
+    from: walletClient.account.address,
+    balanceEth: formatEther(balance),
+  };
 }
 
-/** Deploy a KeystonePass, owned by the operator wallet, with on-chain metadata. */
-export async function deployKeystonePass(p: PassDeploy) {
-  const { walletClient, publicClient } = await clients();
-  const hash = await walletClient.sendTransaction({ data: await passDeployData(p) });
+/** Deploy a KeystonePass, owned by the signing wallet, with on-chain metadata. */
+export async function deployKeystonePass(signer: Signer, p: PassDeploy) {
+  const { walletClient, publicClient } = await clients(signer);
+  const hash = await walletClient.sendTransaction({ data: await passDeployData(signer, p) });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success" || !receipt.contractAddress) {
     throw new Error("Deployment failed");
   }
   return {
     address: receipt.contractAddress,
+    owner: walletClient.account.address,
     hash,
-    explorerUrl: `${explorerBase(publicClient.chain)}/tx/${hash}`,
+    explorerUrl: `${scan(signer.network)}/tx/${hash}`,
   };
 }
 
 /** Rewrite a pass's on-chain metadata (reverts once frozen). */
-export async function setPassMetadata(address: Address, m: PassMetadata) {
-  const { walletClient, publicClient } = await clients();
+export async function setPassMetadata(signer: Signer, address: Address, m: PassMetadata) {
+  const { walletClient, publicClient } = await clients(signer);
   const hash = await walletClient.writeContract({
     address,
     abi: passAbi,
@@ -134,38 +150,38 @@ export async function setPassMetadata(address: Address, m: PassMetadata) {
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error("Metadata update reverted");
-  return { hash, explorerUrl: `${explorerBase(publicClient.chain)}/tx/${hash}` };
+  return { hash, explorerUrl: `${scan(signer.network)}/tx/${hash}` };
 }
 
 /** Permanently lock a pass's metadata. */
-export async function freezePassMetadata(address: Address) {
-  return passWrite(address, "freezeMetadata", []);
+export async function freezePassMetadata(signer: Signer, address: Address) {
+  return passWrite(signer, address, "freezeMetadata", []);
 }
 
 /** Allow (true) or block (false, soulbound) wallet-to-wallet transfers. */
-export async function setPassTransferable(address: Address, transferable: boolean) {
-  return passWrite(address, "setTransferable", [transferable]);
+export async function setPassTransferable(signer: Signer, address: Address, transferable: boolean) {
+  return passWrite(signer, address, "setTransferable", [transferable]);
 }
 
 /** Permanently fix the current transfer rule. */
-export async function freezePassTransferRule(address: Address) {
-  return passWrite(address, "freezeTransferRule", []);
+export async function freezePassTransferRule(signer: Signer, address: Address) {
+  return passWrite(signer, address, "freezeTransferRule", []);
 }
 
-async function passWrite(address: Address, functionName: string, args: unknown[]) {
-  const { walletClient, publicClient } = await clients();
+async function passWrite(signer: Signer, address: Address, functionName: string, args: unknown[]) {
+  const { walletClient, publicClient } = await clients(signer);
   const hash = await walletClient.writeContract({ address, abi: passAbi, functionName, args });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`${functionName} reverted`);
-  return { hash, explorerUrl: `${explorerBase(publicClient.chain)}/tx/${hash}` };
+  return { hash, explorerUrl: `${scan(signer.network)}/tx/${hash}` };
 }
 
 /**
  * Read what a KeystonePass has committed on chain. Returns null for
  * contracts that aren't KeystonePass (e.g. a linked ERC-20).
  */
-export async function readPassMetadata(address: Address) {
-  const { publicClient } = await clients();
+export async function readPassMetadata(network: NetworkId, address: Address) {
+  const publicClient = await reader(network);
   const read = (functionName: string) => publicClient.readContract({ address, abi: passAbi, functionName });
   try {
     const [m, frozen] = await Promise.all([read("metadata"), read("metadataFrozen")]);
@@ -189,8 +205,9 @@ export async function readPassMetadata(address: Address) {
   }
 }
 
-export async function operatorWallet() {
-  const { walletClient, publicClient } = await clients();
+/** Address, balance and mint runway of one operator wallet. */
+export async function walletInfo(signer: Signer) {
+  const { walletClient, publicClient } = await clients(signer);
   const address = walletClient.account.address;
   const [balance, gasPrice] = await Promise.all([
     publicClient.getBalance({ address }),
@@ -199,17 +216,25 @@ export async function operatorWallet() {
   const perMint = gasPrice * MINT_GAS;
   return {
     address,
-    chain: publicClient.chain?.name ?? "unknown",
+    network: signer.network,
+    wallet: signer.wallet,
+    chain: NETWORKS[signer.network].chainName,
     balanceEth: formatEther(balance),
     costPerMintEth: formatEther(perMint),
     mintsRemaining: perMint > BigInt(0) ? Number(balance / perMint) : null,
-    explorerUrl: `${explorerBase(publicClient.chain)}/address/${address}`,
+    explorerUrl: `${scan(signer.network)}/address/${address}`,
   };
+}
+
+/** The address a wallet variable signs as, without touching the network. */
+export async function walletAddress(signer: Signer): Promise<Address> {
+  return (await clients(signer)).walletClient.account.address;
 }
 
 export async function tokenStats(token: TokenConfig) {
   if (!token.address) return null;
-  const { publicClient } = await clients();
+  const network = tokenNetwork(token);
+  const publicClient = await reader(network);
   const read = (functionName: "name" | "totalSupply") =>
     publicClient
       .readContract({
@@ -221,18 +246,15 @@ export async function tokenStats(token: TokenConfig) {
   const [name, totalSupply, onchain] = await Promise.all([
     read("name"),
     read("totalSupply"),
-    token.standard === "erc721" ? readPassMetadata(token.address) : Promise.resolve(null),
+    token.standard === "erc721" ? readPassMetadata(network, token.address) : Promise.resolve(null),
   ]);
   return {
     name: name as string | null,
     totalSupply: totalSupply === null ? null : String(totalSupply),
-    explorerUrl: `${explorerBase(publicClient.chain)}/address/${token.address}`,
+    network,
+    explorerUrl: `${scan(network)}/address/${token.address}`,
     /** On-chain metadata when the contract is a KeystonePass. */
     onchain,
   };
-}
-
-function explorerBase(chain: { blockExplorers?: { default: { url: string } } } | undefined) {
-  return chain?.blockExplorers?.default.url ?? "https://sepolia.basescan.org";
 }
 
