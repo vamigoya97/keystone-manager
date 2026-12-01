@@ -25,7 +25,14 @@ export interface MenuStyle {
   iconBorderColor?: string;
   /** Icon corner radius, % of its size: 50 is a circle, 0 a square. */
   iconRadius?: number;
+  /** Icon shift from its standard spot, % of the screen width (negative is left). */
+  iconX?: number;
+  /** Icon shift from its standard spot, % of the screen height (negative is up). */
+  iconY?: number;
 }
+
+/** How My Keystones lays out the artwork: a vertical column or a sideways-scrolling row. */
+export type KeystonesDirection = "column" | "row";
 
 export interface KeystonesStyle {
   /** Keystone artwork width on a phone, in px; each keeps its own proportions. */
@@ -44,6 +51,12 @@ export interface KeystonesStyle {
   keystoneBorderColor?: string;
   /** Keystone corner radius in px. */
   keystoneRadius?: number;
+  /** Keystones shift from their standard spot, % of the screen width (negative is left). */
+  keystonesX?: number;
+  /** Keystones shift from their standard spot, % of the screen height (negative is up). */
+  keystonesY?: number;
+  /** Column (standard) or row. */
+  keystonesDirection?: KeystonesDirection;
 }
 
 export const STYLE_LIMITS = {
@@ -57,6 +70,11 @@ export const STYLE_LIMITS = {
   borderColor: { standard: "#FFFFFF" },
   iconRadius: { min: 0, max: 50, standard: 50 },
   keystoneRadius: { min: 0, max: 48, standard: 10 },
+  iconX: { min: -40, max: 40, standard: 0 },
+  iconY: { min: -35, max: 35, standard: 0 },
+  keystonesX: { min: -40, max: 40, standard: 0 },
+  keystonesY: { min: -20, max: 60, standard: 0 },
+  keystonesDirection: { standard: "column" },
 } as const;
 
 /** Every value filled in, for rendering. */
@@ -71,6 +89,8 @@ export function menuStyle(s?: MenuStyle): Required<MenuStyle> {
     iconBorderWidth: s?.iconBorderWidth ?? L.borderWidth.standard,
     iconBorderColor: s?.iconBorderColor ?? L.borderColor.standard,
     iconRadius: s?.iconRadius ?? L.iconRadius.standard,
+    iconX: s?.iconX ?? L.iconX.standard,
+    iconY: s?.iconY ?? L.iconY.standard,
   };
 }
 
@@ -85,6 +105,9 @@ export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
     keystoneBorderWidth: s?.keystoneBorderWidth ?? L.borderWidth.standard,
     keystoneBorderColor: s?.keystoneBorderColor ?? L.borderColor.standard,
     keystoneRadius: s?.keystoneRadius ?? L.keystoneRadius.standard,
+    keystonesX: s?.keystonesX ?? L.keystonesX.standard,
+    keystonesY: s?.keystonesY ?? L.keystonesY.standard,
+    keystonesDirection: s?.keystonesDirection ?? L.keystonesDirection.standard,
   };
 }
 
@@ -113,6 +136,15 @@ export const borderCss = (width: number, color: string, scale = 1) =>
   width > 0 ? `${Math.max(1, Math.round(width * scale * 10) / 10)}px solid ${color}` : undefined;
 
 /** CSS filter for a background at this saturation, or undefined when unchanged. */
+/**
+ * CSS `translate` for a position shift. `x`/`y` are % of the screen; on the
+ * member pages a percent of the screen is 1vw / 1dvh, and inside a contained
+ * preview it's that preview's size (pass the units). Undefined when unmoved.
+ * `translate` stacks with `transform`, so the tap-bump animation still plays.
+ */
+export const shiftCss = (x: number, y: number, ux = "1vw", uy = "1dvh") =>
+  x || y ? `calc(${x} * ${ux}) calc(${y} * ${uy})` : undefined;
+
 export const saturationFilter = (saturation: number) => (saturation === STYLE_LIMITS.saturation.standard ? undefined : `saturate(${saturation / 100})`);
 
 // ── Validation (API) ──────────────────────────────────────────────
@@ -141,6 +173,8 @@ export function sanitizeMenuStyle(v: unknown): MenuStyle | undefined {
     iconBorderWidth: int(s.iconBorderWidth, L.borderWidth),
     iconBorderColor: hex(s.iconBorderColor),
     iconRadius: int(s.iconRadius, L.iconRadius),
+    iconX: int(s.iconX, L.iconX),
+    iconY: int(s.iconY, L.iconY),
   });
 }
 
@@ -158,5 +192,8 @@ export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
     keystoneBorderWidth: int(s.keystoneBorderWidth, L.borderWidth),
     keystoneBorderColor: hex(s.keystoneBorderColor),
     keystoneRadius: int(s.keystoneRadius, L.keystoneRadius),
+    keystonesX: int(s.keystonesX, L.keystonesX),
+    keystonesY: int(s.keystonesY, L.keystonesY),
+    keystonesDirection: s.keystonesDirection === "row" || s.keystonesDirection === "column" ? s.keystonesDirection : undefined,
   });
 }

@@ -209,7 +209,7 @@ export interface ClaimStyle {
   /** Background media saturation, 0–200 (%); 100 as uploaded. */
   saturation?: number;
   artwork?: {
-    /** Width as a share of the claim screen's column, 50–100 (%). */
+    /** Width as a share of the claim screen's column, 25–100 (%); 50 when unset. */
     size?: number;
     position?: ArtworkPosition;
     /** Corner radius, 0–48 px. */

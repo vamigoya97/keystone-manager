@@ -1,8 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useState } from "react";
-import { CheckIcon, ChevronsUpDownIcon, LayoutGridIcon, ListIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { formatDates, type Keystone, type KeystonePhase, type Operator } from "@/lib/keystones";
 import { cn } from "@/lib/utils";
 import { Button as UiButton } from "@/components/ui/button";
@@ -14,23 +13,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import OperatorAppearance from "./OperatorAppearance";
 import { MediaView } from "@/components/nfc/themed";
 import { Badge, Panel } from "./ui";
 
 export type AdminKeystone = Keystone & { memberCount: number; phase: KeystonePhase | null };
-type View = "list" | "icons";
-
-const VIEW_KEY = "operator.view";
-
 export function PhaseBadge({ phase }: { phase: KeystonePhase }) {
   return phase === "live" ? <Badge tone="good">Live</Badge> : phase === "upcoming" ? <Badge tone="warn">Upcoming</Badge> : <Badge>Past</Badge>;
 }
 
 /**
- * One operator at a time: a dropdown picks the operator, and its keystones show
- * below as a list or as artwork icons, newest first.
+ * The console's top bar: one dropdown picks the operator, the one beside it
+ * picks which of its keystones to set up (newest first) or starts a new one.
+ * The operator's member-page appearance lives in the Customize tab.
  */
 export default function OperatorPanel({
   operators,
@@ -42,7 +36,6 @@ export default function OperatorPanel({
   onAddOperator,
   onSelect,
   onCreate,
-  onAppearanceSaved,
 }: {
   operators: Operator[];
   operator: Operator;
@@ -55,68 +48,74 @@ export default function OperatorPanel({
   onAddOperator: () => void;
   onSelect: (slug: string) => void;
   onCreate: () => void;
-  onAppearanceSaved: (operator: Operator) => void;
 }) {
-  const [view, setView] = useState<View>("list");
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(VIEW_KEY) === "icons") setView("icons");
-    } catch {}
-  }, []);
-  function pickView(v: View) {
-    setView(v);
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {}
-  }
-
   const sorted = newestFirst(keystones);
 
   return (
     <Panel>
-      <div className="flex">
+      <div className="flex flex-wrap items-center gap-3">
         <OperatorPicker operators={operators} value={operator.id} keystones={allKeystones} onChange={onOperator} onAdd={onAddOperator} />
-      </div>
-
-      {/* The two member previews, then the keystones in one column beside them. */}
-      <div className="mt-5 flex flex-wrap items-start gap-5">
-        <OperatorAppearance key={operator.id} operator={operator} keystones={sorted} onSaved={onAppearanceSaved} />
-
-        <section aria-labelledby="operator-keystones" className="flex min-w-[280px] flex-1 flex-col gap-3 rounded-xl border bg-white/[0.03] p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="operator-keystones" className="text-[15px] font-semibold">Keystones</h2>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              value={view}
-              onValueChange={(v) => v && pickView(v as View)}
-              aria-label="Show keystones as"
-            >
-              <ToggleGroupItem value="list" aria-label="List">
-                <ListIcon />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="icons" aria-label="Icons">
-                <LayoutGridIcon />
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          {keystones.length === 0 ? (
-            <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-              {operator.name} hasn&apos;t issued a keystone yet.
-            </p>
-          ) : view === "list" ? (
-            <ListView items={sorted} selected={selected} onSelect={onSelect} />
-          ) : (
-            <IconView items={sorted} selected={selected} onSelect={onSelect} />
-          )}
-          <UiButton onClick={onCreate} className="w-full">
-            <PlusIcon />
-            New keystone
-          </UiButton>
-        </section>
+        <KeystonePicker keystones={sorted} value={selected} operatorName={operator.name} onChange={onSelect} onAdd={onCreate} />
       </div>
     </Panel>
+  );
+}
+
+/** Dropdown of the operator's keystones: the selected one on the button, all of them (and "New keystone") in the menu. */
+function KeystonePicker({
+  keystones,
+  value,
+  operatorName,
+  onChange,
+  onAdd,
+}: {
+  keystones: AdminKeystone[];
+  value: string | null;
+  operatorName: string;
+  onChange: (slug: string) => void;
+  onAdd: () => void;
+}) {
+  const current = keystones.find((k) => k.slug === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <UiButton variant="outline" className="h-auto min-w-[260px] justify-start gap-3 px-3 py-2 text-left" aria-label="Keystone">
+          {current ? <Thumb keystone={current} className="size-9 rounded-md" /> : <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground"><PlusIcon className="size-4" /></span>}
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-normal text-muted-foreground">Keystone</span>
+            <span className="block truncate text-sm font-semibold">{current?.name ?? (keystones.length ? "Choose a keystone" : "None yet")}</span>
+          </span>
+          <ChevronsUpDownIcon className="text-muted-foreground" />
+        </UiButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-80">
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{operatorName}&apos;s keystones</DropdownMenuLabel>
+        <div className="max-h-96 overflow-y-auto">
+          {keystones.length === 0 ? (
+            <p className="px-2 py-3 text-sm text-muted-foreground">{operatorName} hasn&apos;t issued a keystone yet.</p>
+          ) : (
+            keystones.map((k) => (
+              <DropdownMenuItem key={k.slug} onSelect={() => onChange(k.slug)} className="gap-3">
+                <Thumb keystone={k} className="size-8 rounded-md" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{k.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {[formatDates(k), k.token.address ? `${k.memberCount} members` : "No contract"].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+                {k.phase && k.phase !== "past" && <PhaseBadge phase={k.phase} />}
+                {k.slug === value && <CheckIcon />}
+              </DropdownMenuItem>
+            ))
+          )}
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onAdd}>
+          <PlusIcon />
+          New keystone
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -199,73 +198,6 @@ export function newestFirst<K extends Pick<Keystone, "createdAt">>(keystones: K[
     .map((k, i) => ({ k, i }))
     .sort((a, b) => (b.k.createdAt ?? "").localeCompare(a.k.createdAt ?? "") || b.i - a.i)
     .map(({ k }) => k);
-}
-
-const created = (k: AdminKeystone) =>
-  k.createdAt ? `Created ${new Date(k.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : null;
-
-function ListView({ items, selected, onSelect }: { items: AdminKeystone[]; selected: string | null; onSelect: (slug: string) => void }) {
-  return (
-    <div>
-      <div className="flex flex-col gap-1.5">
-        {items.map((e) => (
-          <button
-            key={e.slug}
-            onClick={() => onSelect(e.slug)}
-            aria-current={e.slug === selected ? "true" : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors",
-              e.slug === selected ? "border-ring bg-secondary" : "hover:bg-secondary/50"
-            )}
-          >
-            <Thumb keystone={e} className="size-8 rounded-md" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{e.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {[formatDates(e), e.location, `${e.memberCount} members`, created(e)].filter(Boolean).join(" · ")}
-              </span>
-            </span>
-            {e.phase && <PhaseBadge phase={e.phase} />}
-            {!e.token.address && <Badge tone="warn">No contract</Badge>}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function IconView({ items, selected, onSelect }: { items: AdminKeystone[]; selected: string | null; onSelect: (slug: string) => void }) {
-  return (
-    <div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-3">
-        {items.map((e) => (
-          <button
-            key={e.slug}
-            onClick={() => onSelect(e.slug)}
-            aria-current={e.slug === selected ? "true" : undefined}
-            title={[e.name, formatDates(e), e.location, created(e)].filter(Boolean).join(" · ")}
-            className={cn(
-              "group rounded-lg border p-2 text-left transition-colors",
-              e.slug === selected ? "border-ring bg-secondary" : "hover:bg-secondary/50"
-            )}
-          >
-            <span className="relative block">
-              <Thumb keystone={e} className="aspect-[4/5] w-full rounded-md" />
-              {e.phase && e.phase !== "past" && (
-                <span className="absolute left-1.5 top-1.5">
-                  <PhaseBadge phase={e.phase} />
-                </span>
-              )}
-            </span>
-            <span className="mt-2 block truncate text-sm font-medium">{e.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {e.token.address ? `${e.memberCount} members` : "No contract"}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 /** The keystone's artwork still (or its colors when there's no artwork yet). */

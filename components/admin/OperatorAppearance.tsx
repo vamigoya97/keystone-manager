@@ -14,6 +14,9 @@ import { acceptFor, useMediaUpload } from "./MediaPicker";
 // The previews are smaller than a phone; these map real sizes onto them.
 const ICON_PREVIEW = 136 / STYLE_LIMITS.iconSize.standard;
 const TILE_PREVIEW = 150 / STYLE_LIMITS.keystoneSize.standard;
+/** The console's phone preview, in px; position shifts are % of these. */
+const PHONE_W = 252;
+const PHONE_H = 460;
 
 
 /**
@@ -130,6 +133,13 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
                 ],
               },
               {
+                title: "Icon position",
+                fields: [
+                  { label: "X (left ↔ right)", value: menu.iconX, unit: "%", ...STYLE_LIMITS.iconX, onChange: (v) => setMenuLook({ ...menuLook, iconX: v }) },
+                  { label: "Y (up ↕ down)", value: menu.iconY, unit: "%", ...STYLE_LIMITS.iconY, onChange: (v) => setMenuLook({ ...menuLook, iconY: v }) },
+                ],
+              },
+              {
                 title: "Background",
                 fields: [
                   { label: "Opacity", value: menu.opacity, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v) => setMenuLook({ ...menuLook, opacity: v }) },
@@ -161,8 +171,15 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
           accept={acceptFor(true)}
           upload={iconUpload}
           onRemove={() => setIcon(undefined)}
-          className="absolute left-1/2 top-[204px] -translate-x-1/2 -translate-y-1/2"
-          style={{ width: menu.iconSize * ICON_PREVIEW, height: menu.iconSize * ICON_PREVIEW, borderRadius: `${menu.iconRadius}%` }}
+          className="absolute -translate-x-1/2 -translate-y-1/2"
+          style={{
+            // Standard spot, then the operator's shift as % of the phone (252 × 460).
+            left: `calc(50% + ${(menu.iconX * PHONE_W) / 100}px)`,
+            top: 204 + (menu.iconY * PHONE_H) / 100,
+            width: menu.iconSize * ICON_PREVIEW,
+            height: menu.iconSize * ICON_PREVIEW,
+            borderRadius: `${menu.iconRadius}%`,
+          }}
           hintClassName="left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
           removeClassName="-right-1 top-1"
         >
@@ -201,6 +218,20 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
                 ],
               },
               {
+                title: "Keystones layout",
+                fields: [
+                  {
+                    label: "Direction",
+                    choice: tiles.keystonesDirection,
+                    standard: STYLE_LIMITS.keystonesDirection.standard,
+                    options: [{ value: "column", label: "Column" }, { value: "row", label: "Row" }],
+                    onChoice: (v) => setKeystonesLook({ ...keystonesLook, keystonesDirection: v === "row" ? "row" : "column" }),
+                  },
+                  { label: "X (left ↔ right)", value: tiles.keystonesX, unit: "%", ...STYLE_LIMITS.keystonesX, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystonesX: v }) },
+                  { label: "Y (up ↕ down)", value: tiles.keystonesY, unit: "%", ...STYLE_LIMITS.keystonesY, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystonesY: v }) },
+                ],
+              },
+              {
                 title: "Background",
                 fields: [
                   { label: "Opacity", value: tiles.opacity, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v) => setKeystonesLook({ ...keystonesLook, opacity: v }) },
@@ -223,8 +254,12 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
           opacity: tiles.opacity,
           dim: tiles.dim,
         })}
-        {/* The page as members see it: one column of keystones, back arrow bottom right. */}
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-14 bottom-0 flex flex-col items-center gap-4 overflow-hidden">
+        {/* The page as members see it: keystones in a column or a row, back arrow bottom right. */}
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute inset-x-0 bottom-0 flex items-center overflow-hidden ${tiles.keystonesDirection === "row" ? "top-0 flex-row justify-center gap-3 px-4" : "top-14 flex-col gap-4"}`}
+          style={{ translate: `${(tiles.keystonesX * PHONE_W) / 100}px ${(tiles.keystonesY * PHONE_H) / 100}px` }}
+        >
           {keystones.length === 0 ? (
             <p className="mt-16 px-6 text-center text-[12px] text-[#F2F2F0]/70">No keystones yet</p>
           ) : (

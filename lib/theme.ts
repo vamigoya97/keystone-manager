@@ -15,7 +15,7 @@ export const MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"
 
 /** Ranges for the claim screen's styling (Customize tab sliders; the server clamps to these). */
 export const CLAIM_LIMITS = {
-  size: { min: 50, max: 100 },
+  size: { min: 25, max: 100 },
   radius: { min: 0, max: 48 },
   borderWidth: { min: 0, max: 12 },
   shadow: { min: 0, max: 100 },
@@ -51,7 +51,7 @@ export function claimStyle(c: ClaimStyle = {}) {
     opacity: c.opacity ?? 100,
     saturation: c.saturation ?? 100,
     artwork: {
-      size: a.size ?? 100,
+      size: a.size ?? 50,
       position: a.position ?? ("center" as ArtworkPosition),
       radius: a.radius ?? 0,
       borderWidth: a.borderWidth ?? 0,

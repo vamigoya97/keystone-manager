@@ -26,6 +26,7 @@ import DetailsTab from "./DetailsTab";
 import CustomizeTab from "./CustomizeTab";
 import ItemsTab from "./ItemsTab";
 import OperatorPanel, { PhaseBadge, newestFirst, type AdminKeystone } from "./OperatorPanel";
+import OperatorAppearance from "./OperatorAppearance";
 import { OperatorWalletsMenu, type OperatorWalletMap } from "./OperatorWallets";
 
 export type Detail = {
@@ -266,7 +267,6 @@ export function OperatorConsole({
                 });
               }}
               onCreate={() => setCreating(true)}
-              onAppearanceSaved={(updated) => setOperators((ops) => ops?.map((op) => op.id === updated.id ? updated : op) ?? null)}
             />
 
             {current && (
@@ -310,7 +310,23 @@ export function OperatorConsole({
                 ) : tab === "Details" ? (
                   <DetailsTab key={detail.keystone.slug} detail={detail} onChange={onChange} />
                 ) : (
-                  <CustomizeTab key={detail.keystone.slug} detail={detail} onChange={onChange} />
+                  <>
+                    <CustomizeTab key={detail.keystone.slug} detail={detail} onChange={onChange} />
+                    {/* Under the keystone's minting states: the operator's two member pages. */}
+                    <section aria-labelledby="operator-appearance-heading" className="mt-10 border-t pt-8">
+                      <h2 id="operator-appearance-heading" className="text-lg font-semibold tracking-tight">{operator.name} · member pages</h2>
+                      <p className="mt-1 text-sm text-muted-foreground">Main Menu and My Keystones. These apply to all of {operator.name}&apos;s keystones, not just this one.</p>
+                      {/* Side by side at one shared height; wraps (never scrolls sideways) when the window is narrower. */}
+                      <div className="mt-5 flex flex-wrap items-stretch gap-4">
+                        <OperatorAppearance
+                          key={operator.id}
+                          operator={operator}
+                          keystones={operatorTokens}
+                          onSaved={(updated) => setOperators((ops) => ops?.map((op) => (op.id === updated.id ? updated : op)) ?? null)}
+                        />
+                      </div>
+                    </section>
+                  </>
                 )}
               </div>
             )}

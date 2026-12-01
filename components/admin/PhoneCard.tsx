@@ -12,25 +12,31 @@ export const PHONE = "relative h-[460px] w-[252px] overflow-hidden rounded-[28px
 
 /**
  * A console card around a member-screen preview: title and save status, a
- * 252×460 phone, a caption and note under it, then the controls and Save.
- * Used by the operator Appearance editors and the keystone Customize tab.
+ * 252×460 phone with its caption, note and Save underneath, and the styling
+ * controls in a column to the right of the phone (below it when the card is
+ * too narrow). Used by the operator Appearance editors and the keystone
+ * Customize tab.
  */
 export function PhoneCard({ id, title, caption, note, status, statusTone, actions, controls, children }: { id: string; title: string; caption: string; note?: React.ReactNode; status: string; statusTone: string; actions: React.ReactNode; controls?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex w-fit flex-col gap-4 rounded-xl border bg-white/[0.03] p-5">
-      <div className="flex w-[252px] items-baseline justify-between gap-3">
-        <h2 id={id} className="text-[15px] font-semibold">{title}</h2>
-        <span role="status" className={`text-xs ${statusTone}`}>{status}</span>
+    <section aria-labelledby={id} className="flex w-fit shrink-0 flex-wrap items-stretch gap-x-5 gap-y-4 rounded-xl border bg-white/[0.03] p-4">
+      {/* Save sits at the bottom, so cards stretched to a shared height line up. */}
+      <div className="flex flex-col gap-4">
+        <div className="flex w-[252px] items-baseline justify-between gap-3">
+          <h2 id={id} className="text-[15px] font-semibold">{title}</h2>
+          <span role="status" className={`text-xs ${statusTone}`}>{status}</span>
+        </div>
+        <figure className="flex flex-col items-center gap-5 pt-1.5">
+          <div className={PHONE}>{children}</div>
+          <figcaption className="flex w-[252px] flex-col items-center gap-1.5 text-center">
+            <span className="text-xs text-muted-foreground">{caption}</span>
+            {note && <span className="text-[11px] leading-snug text-muted-foreground/80">{note}</span>}
+          </figcaption>
+        </figure>
+        <div className="mt-auto flex w-[252px] gap-2">{actions}</div>
       </div>
-      <figure className="flex flex-col items-center gap-2 pt-1.5">
-        <div className={PHONE}>{children}</div>
-        <figcaption className="flex w-[252px] flex-col items-center gap-1.5 text-center">
-          <span className="text-xs text-muted-foreground">{caption}</span>
-          {note && <span className="text-[11px] leading-snug text-muted-foreground/80">{note}</span>}
-        </figcaption>
-      </figure>
-      {controls}
-      <div className="flex w-[252px] gap-2">{actions}</div>
+      {/* Lines up with the top of the phone. */}
+      {controls && <div className="max-h-[680px] self-start overflow-y-auto pr-1 sm:pt-[42px]">{controls}</div>}
     </section>
   );
 }

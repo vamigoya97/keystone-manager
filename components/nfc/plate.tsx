@@ -13,7 +13,7 @@ import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import QrCode from "./QrCode";
 import MemberBackground from "./MemberBackground";
-import { borderCss, keystoneShadow, keystonesStyle, saturationFilter, type KeystonesStyle } from "@/lib/appearance";
+import { borderCss, keystoneShadow, keystonesStyle, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
 /**
@@ -1005,6 +1005,8 @@ export function PlateHome({
 }) {
   const reduceMotion = useMotionReducedMotion();
   const style = keystonesStyle(look);
+  const row = style.keystonesDirection === "row";
+  const shift = shiftCss(style.keystonesX, style.keystonesY, contained ? "1cqw" : "1vw", contained ? "1cqh" : "1dvh");
   const frame: CSSProperties = {
     boxShadow: keystoneShadow(style.keystoneShadow),
     border: borderCss(style.keystoneBorderWidth, style.keystoneBorderColor),
@@ -1012,7 +1014,7 @@ export function PlateHome({
   };
 
   return (
-    <div className={`relative isolate flex ${height(contained)} flex-col ${page}`} style={{ ...PLATE, ...(background ? ON_DARK : {}) }}>
+    <div className={`relative isolate flex ${height(contained)} flex-col ${page}`} style={{ ...PLATE, ...(background ? ON_DARK : {}), ...(contained ? { containerType: "size" } : {}) }}>
       <MemberBackground media={background} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
         <header className="flex min-h-16 items-center justify-between gap-4 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
@@ -1037,14 +1039,25 @@ export function PlateHome({
             Nothing here yet. Hold your phone to an item to secure its keystone.
           </p>
         ) : (
-          // One column, centred, each artwork at its own proportions.
-          <div className="mx-auto flex w-full flex-col gap-8 px-4 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]" style={{ maxWidth: style.keystoneSize + 32 }}>
+          // Column (standard): centred, one under another. Row: side by side, centred
+          // vertically, scrolling sideways when they don't fit. Either shifts by the
+          // operator's X/Y (% of the screen, or of the frame when contained).
+          <div
+            className={
+              row
+                ? "mx-auto my-auto flex w-fit max-w-full snap-x snap-mandatory flex-row items-start gap-6 overflow-x-auto px-6 pb-[max(56px,calc(env(safe-area-inset-bottom)+40px))] pt-2 [scrollbar-width:none]"
+                : "mx-auto flex w-full flex-col gap-8 px-4 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]"
+            }
+            style={{ ...(row ? {} : { maxWidth: style.keystoneSize + 32 }), translate: shift }}
+          >
             {keystones.map((k, index) => (
               <motion.div
                 key={k.slug}
                 initial={reduceMotion ? false : { y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.28, delay: Math.min(index, 5) * 0.035, ease: "easeOut" }}
+                className={row ? "shrink-0 snap-center" : undefined}
+                style={row ? { width: style.keystoneSize } : undefined}
               >
                 <HomeTile keystone={k} index={index} frame={frame} />
               </motion.div>

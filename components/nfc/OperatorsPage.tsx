@@ -10,7 +10,7 @@ import { groupOperators, useKeystones, type MemberKeystone } from "./member";
 import { ON_DARK, PLATE } from "./plate";
 import { MediaView } from "./themed";
 import MemberBackground from "./MemberBackground";
-import { STYLE_LIMITS, borderCss, iconShadow, menuStyle } from "@/lib/appearance";
+import { STYLE_LIMITS, shiftCss, borderCss, iconShadow, menuStyle } from "@/lib/appearance";
 
 export default function OperatorsPage({ background, selected }: { background?: ThemeMedia; selected?: string }) {
   const { ready, authenticated, login } = usePrivy();
@@ -34,6 +34,8 @@ export function OperatorsView({ keystones, background, selected, state, error, o
   const media = look?.menuBackground ?? look?.background ?? background;
   const style = menuStyle(look?.menuStyle);
   // Scales with the phone like the standard 232px icon (60vw), so small screens keep the same proportions.
+  // Position shift: % of the screen, or of the frame when contained (lab previews).
+  const iconShift = shiftCss(style.iconX, style.iconY, contained ? "1cqw" : "1vw", contained ? "1cqh" : "1dvh");
   const iconWidth = `min(${style.iconSize}px, ${Math.min(86, (style.iconSize / STYLE_LIMITS.iconSize.standard) * 60).toFixed(1)}vw)`;
 
   function pick(i: number) {
@@ -43,7 +45,7 @@ export function OperatorsView({ keystones, background, selected, state, error, o
   }
 
   return (
-    <div className={`relative isolate flex ${contained ? "min-h-full" : "min-h-[100dvh]"} flex-col bg-[var(--p-page)] text-[var(--p-ink)] [font-family:var(--font-plate),system-ui,sans-serif]`} style={{ ...PLATE, ...ON_DARK, "--p-page": "#0E0E0E" } as React.CSSProperties}>
+    <div className={`relative isolate flex ${contained ? "min-h-full" : "min-h-[100dvh]"} flex-col bg-[var(--p-page)] text-[var(--p-ink)] [font-family:var(--font-plate),system-ui,sans-serif]`} style={{ ...PLATE, ...ON_DARK, "--p-page": "#0E0E0E", ...(contained ? { containerType: "size" } : {}) } as React.CSSProperties}>
       <MemberBackground key={media?.src} media={media} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
       <h1 className="sr-only">Operators</h1>
       {!ready ? (
@@ -53,7 +55,7 @@ export function OperatorsView({ keystones, background, selected, state, error, o
       ) : (
         <>
           <div id="operator-focus" role={groups.length > 1 ? "tabpanel" : undefined} className="flex flex-1 flex-col items-center justify-center gap-6 px-5 pt-[max(40px,calc(env(safe-area-inset-top)+24px))]">
-            <Link href={`/ko/${encodeURIComponent(current.operator.id)}`} aria-label={`${current.operator.name}, ${current.active.length} keystone${current.active.length === 1 ? "" : "s"}`} className="tap-bump group block text-inherit hover:no-underline focus-visible:outline-offset-4" style={{ borderRadius: `${style.iconRadius}%` }}>
+            <Link href={`/ko/${encodeURIComponent(current.operator.id)}`} aria-label={`${current.operator.name}, ${current.active.length} keystone${current.active.length === 1 ? "" : "s"}`} className="tap-bump group block text-inherit hover:no-underline focus-visible:outline-offset-4" style={{ borderRadius: `${style.iconRadius}%`, translate: iconShift }}>
               <span className="flex aspect-square items-center justify-center overflow-hidden bg-white/5 text-[56px] transition-transform group-hover:scale-[1.02]" style={{ width: iconWidth, borderRadius: `${style.iconRadius}%`, border: borderCss(style.iconBorderWidth, style.iconBorderColor), boxShadow: iconShadow(style.iconShadow) }}>
                 {current.operator.appearance?.icon ? <MediaView media={current.operator.appearance.icon} className="h-full w-full object-cover" /> : current.operator.name.charAt(0).toUpperCase()}
               </span>
