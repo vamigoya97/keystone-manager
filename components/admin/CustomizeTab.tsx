@@ -3,7 +3,10 @@
 import { useMemo, useState } from "react";
 import type { ClaimStyle, Keystone, KeystoneTheme, ThemeMedia } from "@/lib/keystones";
 import { CLAIM_LIMITS, MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS, claimStyle, resolveTheme, sanitizeTheme } from "@/lib/theme";
-import { PlateClaim, type ClaimAccess, type MintPhase, type PlateKeystone } from "@/components/nfc/plate";
+import { PlateClaim, PlateDrops, type ClaimAccess, type MintPhase, type PlateKeystone } from "@/components/nfc/plate";
+import { STYLE_LIMITS, dropsStyle, type DropsStyle } from "@/lib/appearance";
+import { consoleDrops } from "@/lib/drops";
+import type { MemberDrop } from "@/lib/keystones";
 import type { AccessStatus } from "@/lib/useAccess";
 import type { Detail } from "./AdminApp";
 import { acceptFor, useMediaUpload } from "./MediaPicker";
@@ -40,14 +43,16 @@ const PREVIEW_STATES: PreviewState[] = [
   { id: "holder", title: "Holder returns", note: "Tap the diamond to enter.", status: "holder", access: null, phase: "idle" },
 ];
 
-/** What this tab owns; the gallery banner is set in the Gallery tab. */
-const own = (t: KeystoneTheme) => JSON.stringify(sanitizeTheme({ background: t.background, claim: t.claim }));
+/** What this tab owns; the vault banner is set in the Drops tab. */
+const own = (t: KeystoneTheme) => JSON.stringify(sanitizeTheme({ background: t.background, claim: t.claim, drops: t.drops }));
 
 /**
- * The claim screen, as two phone cards side by side: Look and Feel (background
- * media, color and how it shows, text color, and the keystone artwork's size
- * and frame) and Minting States (one preview, each state picked by its number,
- * with every state's wording). One Save covers both.
+ * The keystone's member screens, as phone cards side by side: Look and Feel
+ * (the claim screen's background media, color and how it shows, text color,
+ * and the keystone artwork's size and frame), Minting States (one preview,
+ * each state picked by its number, with every state's wording) and Drops
+ * Window (its own background, and the drop cards' size, shape, frame and
+ * layout). One Save covers them all.
  */
 export default function CustomizeTab({
   detail,
@@ -70,6 +75,20 @@ export default function CustomizeTab({
   const dirty = own(theme) !== own(keystone.theme ?? {});
   const style = claimStyle(theme.claim);
   const copy = resolveTheme({ ...keystone, theme: {} }).claim;
+
+  /** Drops window: its background media, or one style field (`undefined` = standard). */
+  function setDrops(change: { background?: ThemeMedia | null; style?: DropsStyle | null }) {
+    setSaved(false);
+    setTheme((t) => {
+      const d = { ...t.drops };
+      if (change.background !== undefined) d.background = change.background ?? undefined;
+      if (change.style !== undefined) d.style = change.style ?? undefined;
+      return { ...t, drops: d.background || d.style ? d : undefined };
+    });
+  }
+  const dropsLook = theme.drops?.style;
+  const cards = dropsStyle(dropsLook);
+  const setCards = (patch: Partial<DropsStyle>) => setDrops({ style: { ...dropsLook, ...patch } });
 
   function setBackground(m: ThemeMedia | undefined) {
     setSaved(false);
@@ -121,14 +140,24 @@ export default function CustomizeTab({
   const preview = useMemo(() => ({ ...keystone, theme }), [keystone, theme]);
   const L = CLAIM_LIMITS;
   const bgUpload = useMediaUpload({ slug: keystone.slug }, (m) => { setBackground(m); setError(null); });
+  const dropsUpload = useMediaUpload({ slug: keystone.slug }, (m) => { setDrops({ background: m }); setError(null); });
 
-  const problem = error || bgUpload.error;
+  // The Drops window as members see it: every committed vault (the original set last).
+  const memberDrops: MemberDrop[] = useMemo(
+    () =>
+      consoleDrops(keystone)
+        .filter((d) => d.status !== "draft")
+        .sort((a, b) => Number(!!a.original) - Number(!!b.original) || b.sendAt.localeCompare(a.sendAt)),
+    [keystone]
+  );
+
+  const problem = error || bgUpload.error || dropsUpload.error;
   const status = problem || (dirty ? "Unsaved changes" : saved ? "Saved, live for members" : "Saved");
   const statusTone = problem ? "text-rose" : dirty ? "text-amber" : saved ? "text-emerald" : "text-muted-foreground";
   const actions = (
     <>
-      <Button variant="primary" busy={saving} disabled={!dirty || bgUpload.busy} onClick={save} className="flex-1">Save customization</Button>
-      <Button disabled={!dirty || saving} onClick={() => { setTheme(keystone.theme ?? {}); setError(null); bgUpload.setError(null); }}>Reset</Button>
+      <Button variant="primary" busy={saving} disabled={!dirty || bgUpload.busy || dropsUpload.busy} onClick={save} className="flex-1">Save customization</Button>
+      <Button disabled={!dirty || saving} onClick={() => { setTheme(keystone.theme ?? {}); setError(null); bgUpload.setError(null); dropsUpload.setError(null); }}>Reset</Button>
     </>
   );
   const card = { status, statusTone, actions };
@@ -253,6 +282,100 @@ export default function CustomizeTab({
             setTimeout(() => setPlaying(next("minted")), 3000);
             setTimeout(() => setPlaying(null), 3800);
           }}
+        />
+      </PhoneCard>
+
+      <PhoneCard
+        id="customize-drops"
+        title="Drops Window"
+        caption="Member preview · Drops"
+        note={
+          <>
+            Shown when a member can open two or more drops. Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s; without one it uses the
+            claim screen&apos;s. Card media is each drop&apos;s banner (Drops tab).
+          </>
+        }
+        {...card}
+        controls={
+          <StyleControls
+            onReset={dropsLook ? () => setDrops({ style: null }) : undefined}
+            groups={[
+              {
+                title: "Drop cards",
+                fields: [
+                  { label: "Width", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
+                  {
+                    label: "Shape",
+                    choice: cards.cardShape,
+                    standard: STYLE_LIMITS.cardShape.standard,
+                    options: [{ value: "3:1", label: "3:1" }, { value: "2:1", label: "2:1" }, { value: "1:1", label: "1:1" }],
+                    onChoice: (v) => setCards({ cardShape: v === "2:1" || v === "1:1" ? v : "3:1" }),
+                  },
+                  { label: "Padding", value: cards.cardPadding, unit: "px", ...STYLE_LIMITS.cardPadding, onChange: (v) => setCards({ cardPadding: v }) },
+                  { label: "Spacing", value: cards.cardGap, unit: "px", ...STYLE_LIMITS.cardGap, onChange: (v) => setCards({ cardGap: v }) },
+                  { label: "Shadow", value: cards.cardShadow, unit: "%", ...STYLE_LIMITS.cardShadow, onChange: (v) => setCards({ cardShadow: v }) },
+                  { label: "Corner radius", value: cards.cardRadius, unit: "px", ...STYLE_LIMITS.cardRadius, onChange: (v) => setCards({ cardRadius: v }) },
+                  { label: "Border width", value: cards.cardBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setCards({ cardBorderWidth: v }) },
+                  { label: "Border color", color: dropsLook?.cardBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setCards({ cardBorderColor: c }) },
+                ],
+              },
+              {
+                title: "Cards layout",
+                fields: [
+                  {
+                    label: "Direction",
+                    choice: cards.cardsDirection,
+                    standard: STYLE_LIMITS.keystonesDirection.standard,
+                    options: [{ value: "column", label: "Column" }, { value: "row", label: "Row" }],
+                    onChoice: (v) => setCards({ cardsDirection: v === "row" ? "row" : "column" }),
+                  },
+                  { label: "X (left ↔ right)", value: cards.cardsX, unit: "%", ...STYLE_LIMITS.cardsX, onChange: (v) => setCards({ cardsX: v }) },
+                  { label: "Y (up ↕ down)", value: cards.cardsY, unit: "%", ...STYLE_LIMITS.cardsY, onChange: (v) => setCards({ cardsY: v }) },
+                ],
+              },
+              {
+                title: "Background",
+                fields: [
+                  { label: "Opacity", value: cards.opacity, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v) => setCards({ opacity: v }) },
+                  { label: "Saturation", value: cards.saturation, unit: "%", ...STYLE_LIMITS.saturation, onChange: (v) => setCards({ saturation: v }) },
+                  { label: "Darken", value: cards.dim, unit: "%", ...STYLE_LIMITS.dim, onChange: (v) => setCards({ dim: v }) },
+                ],
+              },
+            ]}
+          />
+        }
+      >
+        {/* The window at phone size, scaled into the card; a still picture under the drop target. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 origin-top-left overflow-hidden"
+          style={{ width: SCREEN_W, height: PHONE_H / SCREEN_SCALE, transform: `scale(${SCREEN_SCALE})` }}
+        >
+          {memberDrops.length ? (
+            <PlateDrops
+              keystone={preview}
+              drops={memberDrops}
+              items={keystone.gallery}
+              newDrops={memberDrops.filter((d) => !d.original).slice(0, 1).map((d) => d.id)}
+              onOpen={() => {}}
+              myKeystones
+              contained
+              screen={{ w: SCREEN_W, h: PHONE_H / SCREEN_SCALE }}
+            />
+          ) : (
+            <p className="p-8 text-center text-sm text-white/70">No drops yet</p>
+          )}
+        </div>
+        <DropTarget
+          label="Drops background"
+          hasMedia={!!theme.drops?.background}
+          emptyHint={theme.background?.media ? "Same as the claim screen · Upload own" : undefined}
+          accept={acceptFor(false)}
+          upload={dropsUpload}
+          onRemove={() => setDrops({ background: null })}
+          className="absolute inset-0"
+          hintClassName="left-1/2 bottom-4 -translate-x-1/2"
+          removeClassName="right-3 top-3"
         />
       </PhoneCard>
     </div>

@@ -49,7 +49,7 @@ export type Detail = {
   deployNetworks: NetworkId[];
 };
 
-const TABS = ["Details", "Customize", "Drops", "Items", "Members"] as const;
+const TABS = ["Details", "Items", "Drops", "Customize", "Members"] as const;
 type Tab = (typeof TABS)[number];
 
 const OPERATOR_KEY = "operator.selected";

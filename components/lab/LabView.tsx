@@ -8,7 +8,7 @@ import PhonePreview from "@/components/admin/PhonePreview";
 import ArrangeGrid, { step, toggleWide } from "@/components/admin/ArrangeGrid";
 import { canBeWide } from "@/lib/gallery";
 import type { MemberKeystone } from "@/components/nfc/member";
-import { PlateClaim, PlateHome, PlateVault, PlateViewer, type ClaimAccess, type MintPhase } from "@/components/nfc/plate";
+import { PlateClaim, PlateDrops, PlateHome, PlateVault, PlateViewer, type ClaimAccess, type MintPhase } from "@/components/nfc/plate";
 
 type ClaimCase = {
   id: string;
@@ -109,6 +109,7 @@ export default function LabView({
       <Section title="The vault" href={`/x/${keystone.slug}/gallery`}>
         <VaultPhone keystone={keystone} items={items} />
         <DropPhone keystone={keystone} items={items} drops={drops} />
+        <DropsPhone keystone={keystone} items={items} drops={drops} />
       </Section>
 
       <Section title="Arrange (Drops tab)" href="/manager">
@@ -311,15 +312,56 @@ function VaultPhone({ keystone, items }: { keystone: PublicKeystone; items: Gall
 }
 
 /**
+ * The keystone's drops, or a sample one made of its last three items when it
+ * has none (the lab only), so the drop screens always have something to show.
+ */
+function withSampleDrop(base: GalleryItem[], real: MemberDrop[]) {
+  const newest = real.find((d) => !d.original);
+  if (newest && base.some((g) => g.dropId === newest.id)) return { items: base, drops: real, sample: false };
+  const sample: MemberDrop = { id: "lab-drop", title: "Night two, the full set", note: "Thanks for coming out. Everything from the main stage.", sendAt: new Date().toISOString() };
+  const items = base.map((g, i) => (i >= base.length - 3 ? { ...g, dropId: sample.id } : g));
+  const original: MemberDrop[] = real.some((d) => d.original) ? real.filter((d) => d.original) : [{ id: "original", original: true, title: "Original set", sendAt: new Date(0).toISOString() }];
+  return { items, drops: [sample, ...real.filter((d) => !d.original), ...original], sample: true };
+}
+
+/** The member Drops window (two or more vaults): tap a card to open that drop's vault, then back. */
+function DropsPhone({ keystone, items: base, drops: real }: { keystone: PublicKeystone; items: GalleryItem[]; drops: MemberDrop[] }) {
+  const { items, drops, sample } = withSampleDrop(base, real);
+  const [dropId, setDropId] = useState<string | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const drop = drops.find((d) => d.id === dropId);
+  const shown = drop ? items.filter((g) => (g.dropId ?? "original") === drop.id) : [];
+  const newest = drops.find((d) => !d.original);
+  return (
+    <figure>
+      <PhonePreview>
+        <div className="h-full overflow-y-auto">
+          {drop ? (
+            <PlateVault keystone={keystone} items={shown} drop={drop} onAllDrops={() => setDropId(null)} onOpen={setOpen} myKeystones contained />
+          ) : (
+            <PlateDrops keystone={keystone} drops={drops} items={items} newDrops={newest ? [newest.id] : []} onOpen={setDropId} myKeystones contained />
+          )}
+        </div>
+        {drop && open !== null && shown[open] && <PlateViewer items={shown} index={open} onIndex={setOpen} onClose={() => setOpen(null)} logo={keystone.tokenImage} contained />}
+      </PhonePreview>
+      <figcaption className="mt-3 max-w-[312px]">
+        <span className="block text-[13px] font-medium">Drops window</span>
+        <span className="block text-[12px] text-text-muted">
+          Two or more vaults: each is a card ({sample ? "with a sample drop" : "this keystone's own"}); tap one to open it, then All drops to go back
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
  * The vault with a media drop the member hasn't seen: the keystone's newest
  * drop, or else a sample made of its last three items.
  */
 function DropPhone({ keystone, items: base, drops: real }: { keystone: PublicKeystone; items: GalleryItem[]; drops: MemberDrop[] }) {
   const [open, setOpen] = useState<number | null>(null);
-  const sample: MemberDrop = { id: "lab-drop", title: "Night two, the full set", note: "Thanks for coming out. Everything from the main stage.", sendAt: new Date().toISOString() };
-  const useReal = real.length > 0 && base.some((g) => g.dropId === real[0].id);
-  const drops = useReal ? real : [sample];
-  const items = useReal ? base : base.map((g, i) => (i >= base.length - 3 ? { ...g, dropId: sample.id } : g));
+  const { items, drops, sample } = withSampleDrop(base, real);
+  const useReal = !sample;
   return (
     <figure>
       <PhonePreview>

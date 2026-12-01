@@ -20,11 +20,12 @@ export function dropVisibleTo(drop: Drop, wallets: string[], now = Date.now()): 
 
 /**
  * The vault as one member sees it: items from drafts, drops that aren't out
- * yet, or drops that aren't for them are left out. Items whose drop was deleted stay (they're
+ * yet, or drops that aren't for them are left out. `drops` lists every vault
+ * they can open (the member Drops window), including the original set. Items whose drop was deleted stay (they're
  * ordinary vault items then). Drops come newest first.
  */
 export function memberVault(
-  exp: Pick<Keystone, "gallery" | "drops">,
+  exp: Pick<Keystone, "gallery" | "drops" | "createdAt">,
   wallets: string[],
   now = Date.now()
 ): { gallery: GalleryItem[]; drops: MemberDrop[] } {
@@ -33,12 +34,28 @@ export function memberVault(
   const hidden = new Set(all.filter((d) => !visible.includes(d)).map((d) => d.id));
   return {
     gallery: exp.gallery.filter((g) => !g.dropId || !hidden.has(g.dropId)),
-    // The original set is just the vault to members: never listed, never New.
-    drops: visible
-      .filter((d) => !d.original)
-      .sort((a, b) => b.sendAt.localeCompare(a.sendAt))
-      .map(({ id, title, note, sendAt }) => ({ id, sendAt, ...(title ? { title } : {}), ...(note ? { note } : {}) })),
+    // Every vault the member can open, newest first, the original set last (never New).
+    drops: [
+      ...visible.filter((d) => !d.original).sort((a, b) => b.sendAt.localeCompare(a.sendAt)),
+      ...visible.filter((d) => d.original),
+      ...(!visible.some((d) => d.original) && exp.gallery.some((g) => !g.dropId) ? [originalStandIn(exp)] : []),
+    ].map(toMemberDrop),
   };
+}
+
+const toMemberDrop = ({ id, title, note, sendAt, banner, original }: Drop): MemberDrop => ({
+  id,
+  sendAt,
+  ...(title ? { title } : {}),
+  ...(note ? { note } : {}),
+  ...(banner ? { banner } : {}),
+  ...(original ? { original: true } : {}),
+});
+
+/** The original set before an operator has edited it (no saved record). */
+function originalStandIn(exp: Pick<Keystone, "createdAt">): Drop {
+  const at = exp.createdAt ?? new Date(0).toISOString();
+  return { id: ORIGINAL_DROP, original: true, title: ORIGINAL_TITLE, createdAt: at, sendAt: at };
 }
 
 /** Title or note: trimmed, no control characters, at most `max` characters. */
@@ -92,7 +109,7 @@ export function newDropIds(slug: string, drops: MemberDrop[], claimedAt?: string
   return drops
     .filter((d) => {
       const t = Date.parse(d.sendAt);
-      return !seen.has(d.id) && now - t < NEW_FOR_MS && t > since;
+      return !d.original && !seen.has(d.id) && now - t < NEW_FOR_MS && t > since;
     })
     .map((d) => d.id);
 }
@@ -112,10 +129,7 @@ export function consoleDrops(exp: Pick<Keystone, "gallery" | "drops" | "createdA
   const saved = exp.drops ?? [];
   const hasOriginal = saved.some((d) => d.id === ORIGINAL_DROP);
   const untagged = exp.gallery.some((g) => !g.dropId);
-  const original: Drop[] =
-    !hasOriginal && untagged
-      ? [{ id: ORIGINAL_DROP, original: true, title: ORIGINAL_TITLE, createdAt: exp.createdAt ?? new Date(0).toISOString(), sendAt: exp.createdAt ?? new Date(0).toISOString() }]
-      : [];
+  const original: Drop[] = !hasOriginal && untagged ? [originalStandIn(exp)] : [];
   const rank = (d: Drop) => (d.status === "draft" ? 0 : d.original ? 2 : 1);
   return [...saved, ...original].sort((a, b) => rank(a) - rank(b) || b.sendAt.localeCompare(a.sendAt) || b.createdAt.localeCompare(a.createdAt));
 }

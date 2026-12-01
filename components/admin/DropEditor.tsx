@@ -2,16 +2,17 @@
 
 import GlowBars from "@/components/GlowBars";
 import { useRef, useState } from "react";
-import { PlusIcon, QrCodeIcon, SendIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
-import { DROP_LIMITS, UNTITLED_DROP, dropIsOut, formatDropTime, itemDrop } from "@/lib/drops";
-import { GALLERY_LIMITS, KIND_LABEL, QR_LIMITS, cleanQrUrl, formatDuration } from "@/lib/gallery";
-import { galleryKind, type Drop, type Keystone, type Member } from "@/lib/keystones";
+import { PlusIcon, QrCodeIcon, SendIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { DROP_LIMITS, dropIsOut, formatDropTime, itemDrop } from "@/lib/drops";
+import { GALLERY_LIMITS, QR_LIMITS, cleanQrUrl } from "@/lib/gallery";
+import type { Drop, Keystone, Member, ThemeMedia } from "@/lib/keystones";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ACCEPT, measure, rejection, uploadFiles } from "./DropsTab";
+import MediaPicker from "./MediaPicker";
 import { Badge, Button, Field, Notice, Panel, shortAddr, useAdminApi } from "./ui";
 
 /** `datetime-local` value for a time, in this browser's zone. */
@@ -117,9 +118,9 @@ export function DropList({
 }
 
 /**
- * One drop, editable whether it's a draft or already out: its items (add
- * files and QR codes, which upload right away; remove items), title and note,
- * who gets it and when. A draft is saved as you go and published with Commit;
+ * One drop, editable whether it's a draft or already out, top to bottom: its
+ * banner, name, Upload items (files and QR codes, which upload right away),
+ * its gallery grid (passed in), then who gets it, when, and Save / Commit. A draft is saved as you go and published with Commit;
  * a committed drop's changes reach members as soon as they're saved.
  */
 export function DropEditor({
@@ -128,10 +129,13 @@ export function DropEditor({
   members,
   onSaved,
   onDeleted,
+  gallery,
 }: {
   keystone: Keystone;
   drop: Drop;
   members: Member[];
+  /** This drop's gallery grid, shown after Upload items. */
+  gallery?: React.ReactNode;
   onSaved: (exp: Keystone) => void;
   onDeleted: (exp: Keystone) => void;
 }) {
@@ -223,9 +227,11 @@ export function DropEditor({
     });
   }
 
-  const removeItem = (src: string, name: string) =>
-    confirm(`Remove “${name}” from this drop? ${isDraft ? "" : "Members lose it. "}Its file is deleted.`) &&
-    run("Removing…", async () => onSaved(await patch({ remove: [src] })));
+  /** Saves right away, like the vault banner. */
+  const setBanner = (m: ThemeMedia | undefined) =>
+    run(m ? "Saving banner…" : "Removing banner…", async () => {
+      onSaved(await patch({ banner: m ?? null }));
+    });
 
   const save = () =>
     run("Saving…", async () => {
@@ -237,7 +243,7 @@ export function DropEditor({
     if (!items.length) return setError("Add at least one item before committing");
     const who = audience === "chosen" ? `${chosen.size} chosen member${chosen.size === 1 ? "" : "s"}` : "every holder";
     const at = timing === "later" && sendAt ? `on ${formatDropTime(sendAt)}` : "now";
-    if (!confirm(`Commit “${title.trim() || UNTITLED_DROP}”? ${items.length} item${items.length === 1 ? "" : "s"} go out to ${who} ${at}.`)) return;
+    if (!confirm(`Commit ${title.trim() ? `“${title.trim()}”` : "this drop"}? ${items.length} item${items.length === 1 ? "" : "s"} go out to ${who} ${at}.`)) return;
     run("Committing…", async () => {
       onSaved(await patch({ ...fields, commit: true }));
       return timing === "later" && sendAt ? `Committed. It goes out ${formatDropTime(sendAt)}.` : "Committed. It's in members' vaults now.";
@@ -280,46 +286,29 @@ export function DropEditor({
           </p>
         )}
 
+        {/* ── Banner ── */}
+        <Field
+          label="Banner"
+          hint={
+            drop.original
+              ? "This drop's own: on its card in the member Drops window and above its vault (3:1 works best). Without one it uses the keystone's earlier vault banner, else its first photo or clip. Saves right away."
+              : "This drop's own: on its card in the member Drops window and above its vault (3:1 works best). Without one it uses its first photo or clip. Saves right away."
+          }
+        >
+          <MediaPicker slug={keystone.slug} media={drop.banner} onChange={setBanner} />
+        </Field>
+
+        {/* ── Details ── */}
+        <div className="grid gap-4">
+          <Field label="Name" hint="Only here in the console; members see the banner, no titles or dates">
+            <Input placeholder="e.g. Night two, the full set" value={title} maxLength={DROP_LIMITS.title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+        </div>
+
         {/* ── Items ── */}
         <div>
-          <span className="text-sm font-medium">Items</span>
-          {items.length > 0 && (
-            <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2">
-              {items.map((g) => {
-                const kind = galleryKind(g);
-                const key = g.key ?? g.src;
-                return (
-                  <li key={key} className="group relative aspect-square overflow-hidden rounded-md border bg-secondary/40">
-                    {kind === "image" ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={g.src} alt="" className="h-full w-full object-cover" />
-                    ) : kind === "video" ? (
-                      <video src={g.src} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                    ) : kind === "qr" ? (
-                      <div className="flex h-full flex-col items-start gap-1 p-2 text-[11px] text-muted-foreground">
-                        <QrCodeIcon className="size-4" />
-                        {KIND_LABEL.qr}
-                      </div>
-                    ) : (
-                      <div className="flex h-full flex-col justify-end p-2 text-[11px] text-muted-foreground">
-                        {KIND_LABEL.audio} · {formatDuration(g.duration)}
-                      </div>
-                    )}
-                    <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1.5 py-0.5 text-[10px] text-white">{g.alt}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(key, g.alt)}
-                      aria-label={`Remove ${g.alt}`}
-                      className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
+          <span className="text-sm font-medium">Upload items</span>
+          <p className="mt-1 text-xs text-muted-foreground">Photos, clips, audio notes and QR codes upload straight into this drop and appear in its gallery below.</p>
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -391,15 +380,8 @@ export function DropEditor({
           </div>
         </div>
 
-        {/* ── Details ── */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Title" hint={drop.original ? "Shown only here in the console" : `Optional · shown above it while it's new (“${UNTITLED_DROP}” otherwise)`}>
-            <Input placeholder="e.g. Night two, the full set" value={title} maxLength={DROP_LIMITS.title} onChange={(e) => setTitle(e.target.value)} />
-          </Field>
-          <Field label="Note" hint="Optional">
-            <Input placeholder="e.g. Thanks for coming out." value={note} maxLength={DROP_LIMITS.note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-        </div>
+        {/* ── Gallery grid (from the Drops tab) ── */}
+        {gallery}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Who gets it">

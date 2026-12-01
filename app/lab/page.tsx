@@ -8,6 +8,7 @@ import {
 } from "@/lib/keystones";
 import { listKeystones } from "@/lib/store";
 import { resolveGallery } from "@/lib/pinata/private";
+import { consoleDrops } from "@/lib/drops";
 import LabView from "@/components/lab/LabView";
 import type { MemberKeystone } from "@/components/nfc/member";
 
@@ -143,7 +144,11 @@ export default async function LabPage({
         items={items}
         held={held}
         motion={motion === "1"}
-        drops={[...(current.drops ?? [])].sort((a, b) => b.sendAt.localeCompare(a.sendAt)).map(({ id, title, note, sendAt }) => ({ id, title, note, sendAt }))}
+        // Every committed vault, as a member they all went to would see them (newest first, the original set last).
+        drops={consoleDrops(current)
+          .filter((d) => d.status !== "draft")
+          .sort((a, b) => Number(!!a.original) - Number(!!b.original) || b.sendAt.localeCompare(a.sendAt))
+          .map(({ id, title, note, sendAt, banner, original }) => ({ id, title, note, sendAt, banner, original }))}
       />
   );
 }

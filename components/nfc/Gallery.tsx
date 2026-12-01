@@ -4,16 +4,22 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { galleryKind, type GalleryItem, type PublicKeystone } from "@/lib/keystones";
 import { useAccess } from "@/lib/useAccess";
-import { markDropsSeen, newDropIds } from "@/lib/drops";
+import { itemDrop, markDropsSeen, newDropIds } from "@/lib/drops";
 import { useHoldsOthers } from "./member";
-import { PlateVault, PlateViewer } from "./plate";
+import { PlateDrops, PlateVault, PlateViewer } from "./plate";
 
-/** The vault: holders only. Everyone else goes back to the keystone page to secure it. */
-export default function Gallery({ keystone }: { keystone: PublicKeystone }) {
+/**
+ * The vault: holders only. Everyone else goes back to the keystone page to secure it.
+ *
+ * With two or more vaults to open (the original set and drops), /x/<slug>/gallery
+ * is the Drops window and each one opens at /x/<slug>/gallery/<drop>. With one,
+ * the gallery page is that vault, new drops leading it marked New.
+ */
+export default function Gallery({ keystone, dropId }: { keystone: PublicKeystone; dropId?: string }) {
   const { slug } = keystone;
   const router = useRouter();
   // Items come from the server only once it has confirmed access.
-  const { status, gallery: items, drops, claimedAt } = useAccess(slug);
+  const { status, gallery: all, drops, claimedAt } = useAccess(slug);
   const [open, setOpen] = useState<number | null>(null);
   const holdsOthers = useHoldsOthers(slug);
 
@@ -24,28 +30,58 @@ export default function Gallery({ keystone }: { keystone: PublicKeystone }) {
   }, [status, slug, router]);
 
   const holder = status === "holder";
-  const imagesReady = useFirstImages(holder ? items : null);
+  const many = drops.length > 1;
+  const drop = dropId ? drops.find((d) => d.id === dropId) : undefined;
+  // A drop that isn't (or is no longer) theirs to open: back to the gallery page.
+  useEffect(() => {
+    if (holder && dropId && !drop) router.replace(`/x/${slug}/gallery`);
+  }, [holder, dropId, drop, slug, router]);
 
-  // Drops this browser hasn't shown yet stay marked New for this visit, then count as seen.
+  const mode: "drops" | "drop" | "vault" = dropId ? "drop" : many ? "drops" : "vault";
+  const items = mode === "drop" ? all.filter((g) => itemDrop(g) === dropId) : all;
+  const imagesReady = useFirstImages(holder && mode !== "drops" ? items : null);
+
+  // Which drops this browser hasn't shown yet. In the Drops window they stay New until
+  // opened; a single vault shows them all at once, so they count as seen there.
   const [newDrops, setNewDrops] = useState<string[]>([]);
-  const dropKey = holder ? drops.map((d) => d.id).join(",") : null;
+  const dropKey = holder ? `${mode}:${drops.map((d) => d.id).join(",")}` : null;
   useEffect(() => {
     if (dropKey === null) return;
     const ids = newDropIds(slug, drops, claimedAt);
     setNewDrops((prev) => [...new Set([...prev, ...ids])]);
-    markDropsSeen(slug, ids);
+    if (mode === "vault") markDropsSeen(slug, ids);
+    if (mode === "drop" && dropId) markDropsSeen(slug, [dropId]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropKey, slug]);
+
+  if (mode === "drops") {
+    return (
+      <PlateDrops
+        keystone={keystone}
+        drops={holder ? drops : []}
+        items={holder ? all : []}
+        newDrops={newDrops}
+        loading={!holder}
+        myKeystones={holder && holdsOthers}
+        onOpen={(id) => {
+          markDropsSeen(slug, [id]);
+          router.push(`/x/${slug}/gallery/${encodeURIComponent(id)}`);
+        }}
+      />
+    );
+  }
 
   return (
     <>
       <PlateVault
         keystone={keystone}
         items={holder ? items : []}
-        loading={!holder || !imagesReady}
+        loading={!holder || !imagesReady || (mode === "drop" && !drop)}
         onOpen={setOpen}
         drops={holder ? drops : []}
-        newDrops={newDrops}
+        newDrops={mode === "vault" ? newDrops : []}
+        drop={mode === "drop" ? drop : undefined}
+        onAllDrops={mode === "drop" && many ? () => router.push(`/x/${slug}/gallery`) : undefined}
         myKeystones={holder && holdsOthers}
       />
       {open !== null && holder && items[open] && (

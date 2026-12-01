@@ -1,4 +1,5 @@
 import type { ArtworkPosition, ClaimStyle, Keystone, KeystoneTheme, ThemeMedia } from "./keystones";
+import { sanitizeDropsStyle } from "./appearance";
 
 /**
  * Resolving and validating operator customization. Client-safe: the
@@ -162,9 +163,19 @@ export function sanitizeTheme(input: unknown): KeystoneTheme {
     background: slot("media", sanitizeMedia(t.background?.media)),
     gallery: slot("banner", sanitizeMedia(t.gallery?.banner)),
     claim: claim(t.claim),
+    drops: dropsTheme(t.drops),
   };
   for (const k of Object.keys(out) as (keyof KeystoneTheme)[]) if (!out[k]) delete out[k];
   return out;
+}
+
+/** The Drops window's background and style, or undefined when both are standard. */
+function dropsTheme(v: unknown): KeystoneTheme["drops"] {
+  if (!v || typeof v !== "object") return undefined;
+  const d = v as Record<string, unknown>;
+  const background = sanitizeMedia(d.background);
+  const style = sanitizeDropsStyle(d.style);
+  return background || style ? { ...(background ? { background } : {}), ...(style ? { style } : {}) } : undefined;
 }
 
 /** ipfs://<cid> → gateway URL; everything else unchanged. */

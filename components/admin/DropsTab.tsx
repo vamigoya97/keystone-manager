@@ -2,16 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { GALLERY_LIMITS, GALLERY_TYPES, KIND_LABEL, QR_LIMITS, canBeWide, formatDuration, uploadKind, type UploadedItem } from "@/lib/gallery";
-import { galleryKind, type GalleryItem, type Keystone, type MemberDrop, type ThemeMedia } from "@/lib/keystones";
+import { galleryKind, type GalleryItem, type Keystone, type MemberDrop } from "@/lib/keystones";
 import { useAuthedFetch } from "@/lib/useAccess";
-import { PlateVault, PlateViewer } from "@/components/nfc/plate";
+import { PlateDrops, PlateVault, PlateViewer } from "@/components/nfc/plate";
 import ArrangeGrid, { step, toggleWide } from "./ArrangeGrid";
 import type { Detail } from "./AdminApp";
-import MediaPicker from "./MediaPicker";
 import PhonePreview from "./PhonePreview";
 import { ArrowLeftIcon, ArrowRightIcon, Trash2Icon } from "lucide-react";
 import { DropEditor, DropList } from "./DropEditor";
-import { consoleDrops } from "@/lib/drops";
+import { consoleDrops, itemDrop } from "@/lib/drops";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button as UiButton } from "@/components/ui/button";
 import { Button, Field, Notice, Panel, useAdminApi } from "./ui";
 import { Input } from "@/components/ui/input";
@@ -143,36 +143,23 @@ export default function DropsTab({
   /** The drop open in the editor (and marked New in the preview). */
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = drops.find((d) => d.id === selectedId) ?? drops[0] ?? null;
+  /** The phone: the member Drops window, or the selected drop's own vault. */
+  const [screen, setScreen] = useState<"drops" | "drop">("drop");
   const saved = (exp: Keystone, select?: string) => {
     onChange({ keystone: exp });
     if (select) setSelectedId(select);
   };
-  const [savingBanner, setSavingBanner] = useState(false);
 
-  const items = keystone.gallery;
+  const keyOf = (g: { key?: string; src: string }) => g.key ?? g.src;
+  /** The whole vault (for the preview), and the selected drop's own items: the grid shows only those. */
+  const all = keystone.gallery;
+  const items = useMemo(() => (selected ? all.filter((g) => itemDrop(g) === selected.id) : []), [all, selected]);
   const placeholders = items.length > 0 && items.every((g) => !g.cid && g.kind !== "qr");
   const counts = useMemo(() => {
     const c = { image: 0, video: 0, audio: 0, qr: 0 };
     for (const g of items) c[galleryKind(g)]++;
     return c;
   }, [items]);
-
-  const keyOf = (g: { key?: string; src: string }) => g.key ?? g.src;
-
-  /** Saves right away; the rest of the theme (Customize tab) is left as saved. */
-  async function setBanner(m: ThemeMedia | undefined) {
-    setError(null);
-    setSavingBanner(true);
-    try {
-      const theme = { ...keystone.theme, gallery: m ? { banner: m } : undefined };
-      const exp = await api<Keystone>(`/api/admin/keystones/${keystone.slug}`, { method: "PATCH", json: { theme } });
-      onChange({ keystone: { ...exp, gallery: keystone.gallery } });
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setSavingBanner(false);
-    }
-  }
 
   async function remove(src: string) {
     setOpen(null);
@@ -200,8 +187,15 @@ export default function DropsTab({
     }
   }
 
-  /** Save a new arrangement (order and full-width items) from the grid's drag and drop or arrow buttons. */
-  async function arrange(next: GalleryItem[]) {
+  /**
+   * Save a new arrangement of the selected drop (order and full-width items) from the grid's drag
+   * and drop or arrow buttons. Its items are rearranged within the places they already hold in the
+   * vault, so other drops are untouched.
+   */
+  async function arrange(nextDrop: GalleryItem[]) {
+    const mine = new Set(nextDrop.map(keyOf));
+    let k = 0;
+    const next = all.map((g) => (mine.has(keyOf(g)) ? nextDrop[k++] : g));
     onChange({ keystone: { ...keystone, gallery: next } });
     try {
       await api(`/api/admin/keystones/${keystone.slug}/images`, {
@@ -241,7 +235,7 @@ export default function DropsTab({
             Edit text
           </Button>
         )}
-        <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => setOpen(i)}>
+        <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => setOpen(Math.max(0, previewItems.findIndex((g) => keyOf(g) === keyOf(item))))}>
           Preview
         </Button>
         <Button variant="danger" className="h-7 bg-black/60 px-2 text-white" onClick={() => remove(keyOf(item))} aria-label={`Remove ${item.alt}`}>
@@ -254,48 +248,43 @@ export default function DropsTab({
     );
   }
 
-  // The preview: the whole vault, with the selected drop at the top marked New (not the original set).
-  const previewItems = items;
-  const previewDrops: MemberDrop[] = drops.filter((d) => !d.original);
+  // The preview, as members see it. With two or more vaults (drafts only when selected): the Drops
+  // window, or the selected drop's own vault. With one: the whole vault, the selected drop marked New.
+  const memberDrops: MemberDrop[] = [
+    ...drops.filter((d) => !d.original && (d.status !== "draft" || d.id === selected?.id)).sort((a, b) => b.sendAt.localeCompare(a.sendAt)),
+    ...drops.filter((d) => d.original),
+  ];
+  const many = memberDrops.length > 1;
+  const view = !many ? "vault" : screen === "drop" && selected ? "drop" : "drops";
+  const previewItems = view === "drop" ? items : all;
   const newDrops = selected && !selected.original ? [selected.id] : [];
 
   const summary = (Object.entries(counts) as [keyof typeof counts, number][])
     .filter(([, n]) => n > 0)
-    .map(([k, n]) => `${n} ${KIND_LABEL[k].toLowerCase()}${n === 1 ? "" : "s"}`)
+    .map(([k, n]) => `${n} ${KIND_LABEL[k].replace(/^(?!QR)\w/, (c) => c.toLowerCase())}${n === 1 ? "" : "s"}`)
     .join(" · ");
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
-      {/* ── Content ── */}
-      <div className="min-w-0 space-y-4">
-        <Panel title="Banner">
-          <Field
-            label="Above the vault"
-            hint={savingBanner ? "Saving…" : "Wide image or short looping video (3:1 works best). Saves right away; shows in the preview."}
-          >
-            <MediaPicker slug={keystone.slug} media={keystone.theme?.gallery?.banner} onChange={setBanner} />
-          </Field>
-        </Panel>
-
-        <DropList keystone={keystone} drops={drops} selected={selected?.id ?? null} onSelect={setSelectedId} onSaved={saved} />
-
-        {selected && (
-          <DropEditor
-            // A fresh form for each drop.
-            key={`${keystone.slug}:${selected.id}`}
-            keystone={keystone}
-            drop={selected}
-            members={detail.members}
-            onSaved={saved}
-            onDeleted={(exp) => {
-              setSelectedId(null);
-              onChange({ keystone: exp });
-            }}
-          />
-        )}
-
-        {editing && (
-          <Panel title="QR card text" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
+  /** The selected drop's gallery grid, shown inside its editor after Upload items. */
+  const gallery = selected && (
+    <section aria-label="Gallery" className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-sm font-medium">
+          Gallery{" "}
+          <span className="font-normal text-muted-foreground">
+            · {items.length ? `${items.length} item${items.length === 1 ? "" : "s"}${summary ? ` · ${summary}` : ""}` : "no items yet"}
+          </span>
+        </span>
+        {items.length > 1 && <span className="text-xs text-muted-foreground">Drag beside an item to pair it, or between rows for full width</span>}
+      </div>
+      {placeholders && <Notice tone="warn">These are placeholder photos. They&apos;ll be replaced by the first thing you add.</Notice>}
+      {error && <Notice tone="bad">{error}</Notice>}
+      {items.length === 0 ? (
+        <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">Nothing in this drop yet. Upload items above.</p>
+      ) : (
+        <ArrangeGrid key={selected.id} items={items} onArrange={arrange} controls={controls} />
+      )}
+      {editing && (
+          <Panel title="QR card text" className="border-dashed" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
             <div className="space-y-3">
               <Field label="Label">
                 <Input
@@ -326,34 +315,73 @@ export default function DropsTab({
             </div>
           </Panel>
         )}
+    </section>
+  );
 
-        {error && <Notice tone="bad">{error}</Notice>}
-        {placeholders && <Notice tone="warn">These are placeholder photos. They&apos;ll be replaced by the first thing you add.</Notice>}
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
+      {/* ── Content ── */}
+      <div className="min-w-0 space-y-4">
+        <DropList keystone={keystone} drops={drops} selected={selected?.id ?? null} onSelect={setSelectedId} onSaved={saved} />
 
-        <Panel
-          title={items.length ? `${items.length} items${summary ? ` · ${summary}` : ""}` : "Vault"}
-          action={
-            items.length > 1 ? (
-              <span className="text-xs text-muted-foreground">Drag beside an item to pair it, or between rows for full width</span>
-            ) : undefined
-          }
-        >
-          {items.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nothing in the vault yet.</p>
-          ) : (
-            <ArrangeGrid items={items} onArrange={arrange} controls={controls} />
-          )}
-        </Panel>
+        {selected && (
+          <DropEditor
+            // A fresh form for each drop.
+            key={`${keystone.slug}:${selected.id}`}
+            keystone={keystone}
+            drop={selected}
+            members={detail.members}
+            gallery={gallery}
+            onSaved={saved}
+            onDeleted={(exp) => {
+              setSelectedId(null);
+              onChange({ keystone: exp });
+            }}
+          />
+        )}
+
       </div>
 
       {/* ── Live preview ── */}
       <div className="lg:sticky lg:top-20 lg:self-start">
-        <p className="mb-3 text-xs text-muted-foreground">
-          {selected && !selected.original ? "The selected drop, as members who get it will see it while it's new" : "Vault preview · tap an item"}
-        </p>
+        {many ? (
+          <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && setScreen(v as "drops" | "drop")} className="mb-3" aria-label="Member screen">
+            <ToggleGroupItem value="drops">Drops window</ToggleGroupItem>
+            <ToggleGroupItem value="drop" disabled={!selected}>
+              This drop
+            </ToggleGroupItem>
+          </ToggleGroup>
+        ) : (
+          <p className="mb-3 text-xs text-muted-foreground">
+            {selected && !selected.original ? "The vault with this drop, as members who get it will see it while it's new" : "Vault preview · tap an item"}
+          </p>
+        )}
         <PhonePreview>
           <div className="h-full overflow-y-auto">
-            <PlateVault keystone={keystone} items={previewItems} drops={previewDrops} newDrops={newDrops} onOpen={setOpen} contained />
+            {view === "drops" ? (
+              <PlateDrops
+                keystone={keystone}
+                drops={memberDrops}
+                items={all}
+                newDrops={newDrops}
+                onOpen={(id) => {
+                  setSelectedId(id);
+                  setScreen("drop");
+                }}
+                contained
+              />
+            ) : (
+              <PlateVault
+                keystone={keystone}
+                items={previewItems}
+                drops={memberDrops}
+                newDrops={view === "vault" ? newDrops : []}
+                drop={view === "drop" ? selected ?? undefined : undefined}
+                onAllDrops={view === "drop" ? () => setScreen("drops") : undefined}
+                onOpen={setOpen}
+                contained
+              />
+            )}
           </div>
           {open !== null && previewItems[open] && (
             <PlateViewer contained items={previewItems} index={open} onIndex={setOpen} onClose={() => setOpen(null)} logo={keystone.tokenImage} />

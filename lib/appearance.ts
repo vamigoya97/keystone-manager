@@ -59,6 +59,41 @@ export interface KeystonesStyle {
   keystonesDirection?: KeystonesDirection;
 }
 
+/** Drop card shape in the member Drops window, width:height. */
+export type DropShape = "3:1" | "2:1" | "1:1";
+
+/** The member Drops window (one keystone's drops as cards), set in the keystone's Customize tab. */
+export interface DropsStyle {
+  /** Card width, % of the screen. */
+  cardSize?: number;
+  /** Card shape (width:height); 3:1 like the vault banner. */
+  cardShape?: DropShape;
+  /** Space between cards, px. */
+  cardGap?: number;
+  /** Space around the cards (from the screen's edges), px. */
+  cardPadding?: number;
+  /** Card shadow strength, 0 (none) to 100. */
+  cardShadow?: number;
+  /** Card corner radius in px. */
+  cardRadius?: number;
+  /** Card border thickness in px; 0 is none. */
+  cardBorderWidth?: number;
+  /** Card border color, #RRGGBB. */
+  cardBorderColor?: string;
+  /** Cards in a column (standard) or a sideways-scrolling row. */
+  cardsDirection?: KeystonesDirection;
+  /** Cards shift from their standard spot, % of the screen width (negative is left). */
+  cardsX?: number;
+  /** Cards shift from their standard spot, % of the screen height (negative is up). */
+  cardsY?: number;
+  /** Background saturation, % (0 grey, 100 as uploaded, 200 vivid). */
+  saturation?: number;
+  /** Background opacity, % (0 hides it, 100 as uploaded). */
+  opacity?: number;
+  /** How much the background is darkened, % (0 none, the standard; 100 black). */
+  dim?: number;
+}
+
 export const STYLE_LIMITS = {
   iconSize: { min: 120, max: 320, standard: 232 },
   keystoneSize: { min: 120, max: 340, standard: 208 },
@@ -75,6 +110,14 @@ export const STYLE_LIMITS = {
   keystonesX: { min: -40, max: 40, standard: 0 },
   keystonesY: { min: -20, max: 60, standard: 0 },
   keystonesDirection: { standard: "column" },
+  cardSize: { min: 40, max: 100, standard: 100 },
+  cardShape: { standard: "3:1" },
+  cardGap: { min: 0, max: 40, standard: 12 },
+  cardPadding: { min: 0, max: 48, standard: 16 },
+  cardShadow: { min: 0, max: 100, standard: 0 },
+  cardRadius: { min: 0, max: 48, standard: 0 },
+  cardsX: { min: -40, max: 40, standard: 0 },
+  cardsY: { min: -20, max: 60, standard: 0 },
 } as const;
 
 /** Every value filled in, for rendering. */
@@ -110,6 +153,29 @@ export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
     keystonesDirection: s?.keystonesDirection ?? L.keystonesDirection.standard,
   };
 }
+
+export function dropsStyle(s?: DropsStyle): Required<DropsStyle> {
+  const L = STYLE_LIMITS;
+  return {
+    cardSize: s?.cardSize ?? L.cardSize.standard,
+    cardShape: s?.cardShape ?? L.cardShape.standard,
+    cardGap: s?.cardGap ?? L.cardGap.standard,
+    cardPadding: s?.cardPadding ?? L.cardPadding.standard,
+    cardShadow: s?.cardShadow ?? L.cardShadow.standard,
+    cardRadius: s?.cardRadius ?? L.cardRadius.standard,
+    cardBorderWidth: s?.cardBorderWidth ?? L.borderWidth.standard,
+    cardBorderColor: s?.cardBorderColor ?? L.borderColor.standard,
+    cardsDirection: s?.cardsDirection ?? L.keystonesDirection.standard,
+    cardsX: s?.cardsX ?? L.cardsX.standard,
+    cardsY: s?.cardsY ?? L.cardsY.standard,
+    saturation: s?.saturation ?? L.saturation.standard,
+    opacity: s?.opacity ?? L.opacity.standard,
+    dim: s?.dim ?? L.dim.standard,
+  };
+}
+
+/** CSS aspect-ratio for a drop card shape. */
+export const dropAspect = (shape: DropShape) => shape.replace(":", " / ");
 
 /**
  * A box-shadow from layers drawn at the standard strength (50). Lower fades and
@@ -195,5 +261,28 @@ export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
     keystonesX: int(s.keystonesX, L.keystonesX),
     keystonesY: int(s.keystonesY, L.keystonesY),
     keystonesDirection: s.keystonesDirection === "row" || s.keystonesDirection === "column" ? s.keystonesDirection : undefined,
+  });
+}
+
+/** Clamps a submitted Drops window style; unknown fields are dropped. */
+export function sanitizeDropsStyle(v: unknown): DropsStyle | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const s = v as Record<string, unknown>;
+  const L = STYLE_LIMITS;
+  return compact<DropsStyle>({
+    cardSize: int(s.cardSize, L.cardSize),
+    cardShape: s.cardShape === "3:1" || s.cardShape === "2:1" || s.cardShape === "1:1" ? s.cardShape : undefined,
+    cardGap: int(s.cardGap, L.cardGap),
+    cardPadding: int(s.cardPadding, L.cardPadding),
+    cardShadow: int(s.cardShadow, L.cardShadow),
+    cardRadius: int(s.cardRadius, L.cardRadius),
+    cardBorderWidth: int(s.cardBorderWidth, L.borderWidth),
+    cardBorderColor: hex(s.cardBorderColor),
+    cardsDirection: s.cardsDirection === "row" || s.cardsDirection === "column" ? s.cardsDirection : undefined,
+    cardsX: int(s.cardsX, L.cardsX),
+    cardsY: int(s.cardsY, L.cardsY),
+    saturation: int(s.saturation, L.saturation),
+    opacity: int(s.opacity, L.opacity),
+    dim: int(s.dim, L.dim),
   });
 }

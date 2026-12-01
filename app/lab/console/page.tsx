@@ -23,11 +23,13 @@ export default async function LabConsolePage() {
     all.map(async (exp) => {
       const members = await listMembers(exp.slug);
       let gallery = await resolveGallery(exp.gallery).catch(() => exp.gallery.map((g) => ({ ...g, key: g.src })));
-      // A sample draft (lab only) when the keystone has none, so the draft editor shows: its last two items.
+      // A sample draft (lab only) when the keystone has none, so the draft editor shows: the original set's last two items.
       let drops = exp.drops;
-      if (gallery.length > 2 && !drops?.some((d) => d.status === "draft")) {
+      const loose = gallery.map((g, i) => (g.dropId ? -1 : i)).filter((i) => i >= 0);
+      if (loose.length > 2 && !drops?.some((d) => d.status === "draft")) {
         const id = "lab-draft";
-        gallery = gallery.map((g, i) => (i >= gallery.length - 2 ? { ...g, dropId: id } : g));
+        const take = new Set(loose.slice(-2));
+        gallery = gallery.map((g, i) => (take.has(i) ? { ...g, dropId: id } : g));
         drops = [...(drops ?? []), { id, title: "Night two, the full set", note: "Sample draft (lab only)", status: "draft", createdAt: new Date().toISOString(), sendAt: new Date().toISOString() }];
       }
       return {

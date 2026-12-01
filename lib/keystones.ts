@@ -11,7 +11,7 @@
  */
 
 import type { NetworkId } from "./networks";
-import type { KeystonesStyle, MenuStyle } from "./appearance";
+import type { DropsStyle, KeystonesStyle, MenuStyle } from "./appearance";
 
 // ── Operators ───────────────────────────────────────────────────
 
@@ -113,6 +113,8 @@ export interface Drop {
   title?: string;
   /** Optional line shown under the title in the vault. */
   note?: string;
+  /** Its card's media in the member Drops window and the banner above its vault (public IPFS). Missing → its first photo or clip. */
+  banner?: ThemeMedia;
   createdAt: string;
   /** When members can see it (ISO). Equal to createdAt when sent right away. */
   sendAt: string;
@@ -131,7 +133,7 @@ export interface Drop {
 export const ORIGINAL_DROP = "original";
 
 /** What a member is told about a drop: never who else it went to. */
-export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt">;
+export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt" | "banner" | "original">;
 
 export const galleryKind = (g: Pick<GalleryItem, "kind">): GalleryKind => g.kind ?? "image";
 
@@ -232,6 +234,8 @@ export interface KeystoneTheme {
   gallery?: { banner?: ThemeMedia };
   /** Claim screen styling. Every field is optional; lib/theme.ts has the defaults and limits. */
   claim?: ClaimStyle;
+  /** The member Drops window: its own background (else the keystone's) and card styling (lib/appearance). */
+  drops?: { background?: ThemeMedia; style?: DropsStyle };
 }
 
 export type ArtworkPosition = "top" | "center" | "bottom";

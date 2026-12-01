@@ -4,6 +4,7 @@ import { DROP_LIMITS, ORIGINAL_TITLE, cleanDropText } from "@/lib/drops";
 import { QR_LIMITS, cleanQrText, cleanQrUrl, privateGalleryItem, type UploadedItem } from "@/lib/gallery";
 import { ORIGINAL_DROP, type Drop, type GalleryItem, type Keystone } from "@/lib/keystones";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
+import { sanitizeMedia } from "@/lib/theme";
 import { canonicalSlug, getKeystone, updateKeystone } from "@/lib/store";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -143,6 +144,7 @@ export async function POST(req: Request, { params }: Ctx) {
  * PATCH { id, … } → edit a drop (a draft, a committed one, or the original set):
  *
  *   title, note        text; empty clears it
+ *   banner             { src, kind, cid } on public IPFS (from /media), or null to clear
  *   sendAt             when members see it (null → now)
  *   members            wallet addresses, or null for every holder
  *   items, qrs         add uploaded files / QR cards to it (as in POST)
@@ -158,6 +160,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       id?: string;
       title?: unknown;
       note?: unknown;
+      banner?: unknown;
       sendAt?: unknown;
       members?: unknown;
       items?: unknown;
@@ -180,6 +183,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (isFail(members)) return bad(members);
     const items = newItems(body.items, body.qrs);
     if (isFail(items)) return bad(items);
+    const banner = body.banner === undefined || body.banner === null ? body.banner : sanitizeMedia(body.banner);
+    if (banner === undefined && body.banner !== undefined) return bad({ error: "Banner must be an image or looping video" });
     const remove = new Set(Array.isArray(body.remove) ? body.remove.filter((x): x is string => typeof x === "string") : []);
     if (body.check) return Response.json({ ok: true });
 
@@ -203,6 +208,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
         if (n) d.note = n;
         else delete d.note;
       }
+      if (banner) d.banner = banner;
+      else if (banner === null) delete d.banner;
       if (body.members !== undefined) {
         if (members) d.members = members as string[];
         else delete d.members;

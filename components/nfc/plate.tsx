@@ -4,7 +4,7 @@
 import GlowBars from "@/components/GlowBars";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { galleryKind, type GalleryItem, type MemberDrop, type PublicKeystone, type ThemeMedia } from "@/lib/keystones";
-import { UNTITLED_DROP, formatDropTime } from "@/lib/drops";
+import { ORIGINAL_TITLE, UNTITLED_DROP, itemDrop } from "@/lib/drops";
 import { formatDuration } from "@/lib/gallery";
 import { resolveTheme } from "@/lib/theme";
 import { animate, motion, useMotionValue, useTransform, useReducedMotion as useMotionReducedMotion } from "motion/react";
@@ -14,7 +14,7 @@ import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import QrCode from "./QrCode";
 import MemberBackground from "./MemberBackground";
-import { borderCss, keystoneShadow, keystonesStyle, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
+import { borderCss, dropAspect, dropsStyle, keystoneShadow, keystonesStyle, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
 /**
@@ -672,9 +672,15 @@ export function PlateVault({
   animateGalleryEntrance = false,
   drops = [],
   newDrops = [],
+  drop,
+  onAllDrops,
 }: {
   keystone: PlateKeystone;
   items: GalleryItem[];
+  /** One drop's vault (from the Drops window): `items` are just its items and its banner replaces the keystone's. */
+  drop?: MemberDrop;
+  /** Back to the Drops window: with `drop`, the only button under the description. */
+  onAllDrops?: () => void;
   /** The member's media drops, newest first (their items are in `items`, with `dropId`). */
   drops?: MemberDrop[];
   /** Drops to show as new: at the top of the vault, under their title, each item marked New. */
@@ -687,11 +693,14 @@ export function PlateVault({
   contained?: boolean;
   animateGalleryEntrance?: boolean;
 }) {
-  const banner = resolveTheme(keystone).gallery.banner;
+  const keystoneBanner = resolveTheme(keystone).gallery.banner;
+  // One drop's vault, or a member's only vault, wears that drop's banner (else the keystone's earlier one).
+  const only = !drop && drops.length === 1 ? drops[0] : undefined;
+  const banner = drop ?? only ? dropBanner((drop ?? only)!, keystoneBanner) ?? keystoneBanner : keystoneBanner;
   const logo = keystone.tokenImage;
   // New drops lead the vault, each under its title; everything else keeps its place.
   const indexed = items.map((item, index) => ({ item, index }));
-  const fresh = drops.filter((d) => newDrops.includes(d.id) && items.some((g) => g.dropId === d.id));
+  const fresh = drop ? [] : drops.filter((d) => newDrops.includes(d.id) && items.some((g) => g.dropId === d.id));
   const freshIds = new Set(fresh.map((d) => d.id));
   const rest = indexed.filter((e) => !e.item.dropId || !freshIds.has(e.item.dropId));
   const reduceMotion = useMotionReducedMotion();
@@ -729,27 +738,30 @@ export function PlateVault({
               <p className="px-5 pt-10 text-[15px] text-[var(--p-slate)]">Nothing in the vault yet.</p>
             ) : (
               <>
+                {/* New drops lead, their items marked New; no titles or dates around them. */}
                 {fresh.map((d) => (
-                  <section key={d.id} aria-labelledby={`drop-${d.id}`} className="mb-[2px]">
-                    <header className="px-5 pb-4 pt-7">
-                      <p className="flex items-center gap-2 text-[12px] text-[var(--p-slate)]">
-                        <NewMark />
-                        <span>{formatDropTime(d.sendAt)}</span>
-                      </p>
-                      <h2 id={`drop-${d.id}`} className="mt-2 text-[20px] font-semibold leading-tight tracking-[-0.01em]">{d.title || UNTITLED_DROP}</h2>
-                      {d.note && <p className="mt-1.5 text-[14px] leading-[1.5] text-[var(--p-slate)]">{d.note}</p>}
-                    </header>
+                  <section key={d.id} aria-label={`New: ${dropTitle(d)}`} className="mb-[2px]">
                     <VaultGrid entries={indexed.filter((e) => e.item.dropId === d.id)} logo={logo} onOpen={onOpen} fresh />
                   </section>
                 ))}
-                {fresh.length > 0 && rest.length > 0 && <div className="h-6" aria-hidden />}
                 <VaultGrid entries={rest} logo={logo} onOpen={onOpen} />
               </>
             )}
           </motion.div>
           <div className="flex-1 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] pt-10">
             <Details keystone={keystone} heading="About this keystone" />
-            {myKeystones && (
+            {/* Inside one drop, the only way back is to the Drops window. */}
+            {drop && onAllDrops ? (
+              <div className="px-5 pt-10">
+                <button
+                  type="button"
+                  onClick={onAllDrops}
+                  className="flex h-12 w-full items-center justify-center rounded-full border border-current text-[15px] font-medium text-[var(--p-ink)] active:opacity-80 focus-visible:outline-offset-2"
+                >
+                  Drops
+                </button>
+              </div>
+            ) : myKeystones && (
               <div className="px-5 pt-10">
                 <Link
                   href={`/ko/${encodeURIComponent(keystone.operatorId)}`}
@@ -769,6 +781,135 @@ export function PlateVault({
 }
 
 const keyOf = (g: GalleryItem) => g.key ?? g.src;
+
+/** A drop's name for members: its title, else "New in the vault" (or the original set's name). */
+const dropTitle = (d: MemberDrop) => d.title || (d.original ? ORIGINAL_TITLE : UNTITLED_DROP);
+
+/** The banner above a drop's vault: its own, or for the original set the keystone's. */
+const dropBanner = (d: MemberDrop, keystoneBanner?: ThemeMedia) => d.banner ?? (d.original ? keystoneBanner : undefined);
+
+/** A drop card's media: its banner, else its first photo or clip; null → the keystone's colors. */
+function dropCover(d: MemberDrop, items: GalleryItem[], keystoneBanner?: ThemeMedia): ThemeMedia | null {
+  const banner = dropBanner(d, keystoneBanner);
+  if (banner?.src) return banner;
+  const first = items.find((g) => itemDrop(g) === d.id && (galleryKind(g) === "image" || galleryKind(g) === "video"));
+  return first ? { src: first.src, kind: galleryKind(first) === "video" ? "video" : "image" } : null;
+}
+
+/**
+ * The Drops window: when a member can open more than one vault on a keystone
+ * (the original set and each drop), they pick one here. Each drop is a card
+ * of its banner (or first photo or clip), with no titles or dates, marked New
+ * until they've opened it. Newest first; the original set last.
+ *
+ * The operator styles it in the keystone's Customize tab (theme.drops): its own
+ * background (else the keystone's), card size, shape, spacing, frame and
+ * shadow, a column or a sideways row, and where the cards sit.
+ */
+export function PlateDrops({
+  keystone,
+  drops,
+  items,
+  newDrops = [],
+  onOpen,
+  loading = false,
+  myKeystones = false,
+  contained = false,
+  screen = { w: 375, h: 780 },
+}: {
+  keystone: PlateKeystone;
+  /** Every vault the member can open, in order (memberVault). */
+  drops: MemberDrop[];
+  /** The whole vault, for fallback covers. */
+  items: GalleryItem[];
+  newDrops?: string[];
+  onOpen: (id: string) => void;
+  loading?: boolean;
+  myKeystones?: boolean;
+  contained?: boolean;
+  /** Contained previews: the screen's size in px, for position shifts (a member's screen uses vw/dvh). */
+  screen?: { w: number; h: number };
+}) {
+  const keystoneBanner = resolveTheme(keystone).gallery.banner;
+  const reduceMotion = useMotionReducedMotion();
+  const [a, b] = keystone.palette;
+  const look = dropsStyle(keystone.theme?.drops?.style);
+  const background = keystone.theme?.drops?.background ?? keystone.theme?.background?.media;
+  const row = look.cardsDirection === "row";
+  const shift = contained ? shiftCss(look.cardsX, look.cardsY, `${screen.w / 100}px`, `${screen.h / 100}px`) : shiftCss(look.cardsX, look.cardsY);
+  const pageColor = resolveTheme(keystone).claim.style.backgroundColor;
+  const dark = (!!background && look.opacity >= 50) || (!!pageColor && isDark(pageColor));
+  const card: CSSProperties = {
+    aspectRatio: dropAspect(look.cardShape),
+    borderRadius: look.cardRadius,
+    border: borderCss(look.cardBorderWidth, look.cardBorderColor),
+    boxShadow: keystoneShadow(look.cardShadow),
+  };
+  return (
+    <div
+      className={`relative isolate flex ${height(contained)} flex-col ${page}`}
+      style={{ ...PLATE, ...(pageColor ? { ["--p-page" as string]: pageColor } : {}), ...(dark ? ON_DARK : {}) }}
+    >
+      {background && (
+        <div aria-hidden className="absolute inset-0 -z-10" style={{ opacity: look.opacity / 100, filter: saturationFilter(look.saturation) }}>
+          <MediaView media={background} className="h-full w-full object-cover" />
+          {look.dim > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: look.dim / 100 }} />}
+        </div>
+      )}
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
+        <h1 className="sr-only">{keystone.name}: drops</h1>
+        {loading ? (
+          <div className="flex flex-1 items-center justify-center py-24" aria-busy>
+            <GlowBars size="lg" />
+          </div>
+        ) : (
+          <motion.div
+            className="flex flex-1 flex-col"
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+          >
+            <ul
+              className={row ? "flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]" : "flex flex-col items-center"}
+              style={{ gap: look.cardGap, padding: look.cardPadding, scrollPaddingInline: look.cardPadding, translate: shift }}
+            >
+              {drops.map((d) => {
+                const cover = dropCover(d, items, keystoneBanner);
+                const fresh = newDrops.includes(d.id);
+                return (
+                  <li key={d.id} className={row ? "shrink-0 snap-center" : "w-full"} style={{ width: `${look.cardSize}%`, ...(row ? {} : { maxWidth: "100%" }) }}>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(d.id)}
+                      aria-label={`Open ${dropTitle(d)}${fresh ? " (new)" : ""}`}
+                      className="relative block w-full overflow-hidden focus-visible:outline-offset-2"
+                      style={{ ...card, ...(cover ? {} : { background: `linear-gradient(135deg, ${a}, ${b})` }) }}
+                    >
+                      {cover && <MediaView media={cover} className="h-full w-full object-cover" />}
+                      {fresh && <NewMark className="absolute right-3 top-3 shadow-[0_1px_4px_rgba(0,0,0,0.25)]" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex-1 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] pt-6">
+              {myKeystones && (
+                <div className="px-5">
+                  <Link
+                    href={`/ko/${encodeURIComponent(keystone.operatorId)}`}
+                    className="flex h-12 w-full items-center justify-center rounded-full border border-current text-[15px] font-medium text-[var(--p-ink)] active:opacity-80 focus-visible:outline-offset-2"
+                  >
+                    My Keystones
+                  </Link>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** The "New" mark on a fresh drop's heading and its tiles. */
 function NewMark({ className = "" }: { className?: string }) {
