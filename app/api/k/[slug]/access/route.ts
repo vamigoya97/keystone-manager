@@ -1,13 +1,16 @@
 import { getUser, handleAuthError } from "@/lib/auth";
-import { checkAccess } from "@/lib/access";
+import { checkAccess, findUserMember } from "@/lib/access";
+import { memberVault } from "@/lib/drops";
 import { resolveGallery } from "@/lib/pinata/private";
 import { getKeystone } from "@/lib/store";
 
 /**
  * GET /api/k/:slug/access   (Authorization: Bearer <privy token>)
  *
- * → { holder, revoked, gallery? } — gallery is only included for holders,
- * with private files as 1-hour signed URLs, so nobody else can see them.
+ * → { holder, revoked, gallery?, drops?, claimedAt? } — gallery and drops are only
+ * included for holders, with private files as 1-hour signed URLs, so nobody
+ * else can see them. Items from media drops that aren't out yet, or that
+ * went to other members, are left out.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -17,7 +20,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     const user = await getUser(req);
     const access = await checkAccess(exp, user);
     if (!access.holder) return Response.json(access);
-    return Response.json({ ...access, gallery: await resolveGallery(exp.gallery) });
+
+    const member = exp.drops?.length ? await findUserMember(exp.slug, user) : undefined;
+    const wallets = member ? [...user.wallets, member.address] : user.wallets;
+    const { gallery, drops } = memberVault(exp, wallets);
+    // When they claimed: drops from before then aren't new to them.
+    return Response.json({ ...access, gallery: await resolveGallery(gallery), drops, claimedAt: member?.claimedAt ?? null });
   } catch (err) {
     return handleAuthError(err);
   }

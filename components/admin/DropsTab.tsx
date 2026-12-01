@@ -1,25 +1,26 @@
 "use client";
 
-import GlowBars from "@/components/GlowBars";
-import { useMemo, useRef, useState } from "react";
-import { GALLERY_LIMITS, GALLERY_TYPES, KIND_LABEL, QR_LIMITS, canBeWide, cleanQrUrl, formatDuration, uploadKind } from "@/lib/gallery";
-import { galleryKind, type GalleryItem, type Keystone, type ThemeMedia } from "@/lib/keystones";
+import { useMemo, useState } from "react";
+import { GALLERY_LIMITS, GALLERY_TYPES, KIND_LABEL, QR_LIMITS, canBeWide, formatDuration, uploadKind, type UploadedItem } from "@/lib/gallery";
+import { galleryKind, type GalleryItem, type Keystone, type MemberDrop, type ThemeMedia } from "@/lib/keystones";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { PlateVault, PlateViewer } from "@/components/nfc/plate";
 import ArrangeGrid, { step, toggleWide } from "./ArrangeGrid";
 import type { Detail } from "./AdminApp";
 import MediaPicker from "./MediaPicker";
 import PhonePreview from "./PhonePreview";
-import { ArrowLeftIcon, ArrowRightIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, Trash2Icon } from "lucide-react";
+import { DropEditor, DropList } from "./DropEditor";
+import { consoleDrops } from "@/lib/drops";
 import { Button as UiButton } from "@/components/ui/button";
 import { Button, Field, Notice, Panel, useAdminApi } from "./ui";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-type Measured = { width: number; height: number; duration?: number };
+export type Measured = { width: number; height: number; duration?: number };
 
 /** Read pixel size (and length for clips and audio) in the browser so the vault can lay out without reflow. */
-async function measure(file: File): Promise<Measured> {
+export async function measure(file: File): Promise<Measured> {
   const kind = uploadKind(file.type);
   if (kind === "video" || kind === "audio") {
     return new Promise((resolve) => {
@@ -48,18 +49,17 @@ async function measure(file: File): Promise<Measured> {
 /**
  * Uploads each file straight to Pinata via a signed URL (Vercel caps a
  * Function's request body at 4.5 MB, far under what photos, clips, audio
- * notes and looping artwork allow), then saves the result.
+ * notes and looping artwork allow). Returns what the save calls take as `items`.
  */
-export async function uploadImages(
+export async function uploadFiles(
   authedFetch: ReturnType<typeof useAuthedFetch>,
   slug: string,
   files: File[],
   target: "gallery" | "token",
   sizes?: Measured[]
-): Promise<Keystone> {
+): Promise<UploadedItem[]> {
   const sz = sizes ?? (await Promise.all(files.map(measure)));
-
-  const items = await Promise.all(
+  return Promise.all(
     files.map(async (file, i) => {
       const signRes = await authedFetch(`/api/admin/keystones/${slug}/images/sign`, {
         method: "POST",
@@ -79,7 +79,17 @@ export async function uploadImages(
       return { cid: upData.data.cid, id: upData.data.id, type: file.type, name: file.name, width: sz[i]?.width, height: sz[i]?.height, duration: sz[i]?.duration };
     })
   );
+}
 
+/** Uploads files (see uploadFiles), then saves them to the vault or as token artwork. */
+export async function uploadImages(
+  authedFetch: ReturnType<typeof useAuthedFetch>,
+  slug: string,
+  files: File[],
+  target: "gallery" | "token",
+  sizes?: Measured[]
+): Promise<Keystone> {
+  const items = await uploadFiles(authedFetch, slug, files, target, sizes);
   const res = await authedFetch(`/api/admin/keystones/${slug}/images`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -90,11 +100,11 @@ export async function uploadImages(
   return data as Keystone;
 }
 
-const ACCEPT = [...GALLERY_TYPES.image, ...GALLERY_TYPES.video, ...GALLERY_TYPES.audio].join(",");
+export const ACCEPT = [...GALLERY_TYPES.image, ...GALLERY_TYPES.video, ...GALLERY_TYPES.audio].join(",");
 const MB = 1024 * 1024;
 
 /** Why a file can't go in the gallery, or null when it can. */
-function rejection(file: File, size: Measured): string | null {
+export function rejection(file: File, size: Measured): string | null {
   const kind = uploadKind(file.type);
   if (!kind) return `${file.name}: use JPG, PNG, WebP, GIF, MP4, WebM, MOV, MP3, M4A, WAV or OGG`;
   const limit = GALLERY_LIMITS[kind];
@@ -107,10 +117,15 @@ function rejection(file: File, size: Measured): string | null {
 
 /**
  * The keystone's vault: photos, short clips, audio notes and QR codes, all
- * private to holders. A live phone preview on the right shows the vault as
- * members see it; tap an item there to open the viewer.
+ * private to holders, organised as drops (the console's Drops tab). Every
+ * addition is a drop: started as a draft, committed for every holder or
+ * chosen members, now or scheduled, and editable after (see DropEditor). The
+ * vault's items from before drops are the "Original set". All items are
+ * arranged together below. A live phone preview on the right shows the vault
+ * as members see it, with the selected drop marked New; tap an item there to
+ * open the viewer.
  */
-export default function GalleryTab({
+export default function DropsTab({
   detail,
   onChange,
 }: {
@@ -120,15 +135,18 @@ export default function GalleryTab({
   const { keystone } = detail;
   const api = useAdminApi();
   const authedFetch = useAuthedFetch();
-  const input = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(0);
-  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [qr, setQr] = useState({ url: "", label: "", text: "" });
   // The QR card whose front text is being edited.
   const [editing, setEditing] = useState<{ src: string; label: string; text: string } | null>(null);
-  const [addingQr, setAddingQr] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+  const drops = useMemo(() => consoleDrops(keystone), [keystone]);
+  /** The drop open in the editor (and marked New in the preview). */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = drops.find((d) => d.id === selectedId) ?? drops[0] ?? null;
+  const saved = (exp: Keystone, select?: string) => {
+    onChange({ keystone: exp });
+    if (select) setSelectedId(select);
+  };
   const [savingBanner, setSavingBanner] = useState(false);
 
   const items = keystone.gallery;
@@ -138,46 +156,6 @@ export default function GalleryTab({
     for (const g of items) c[galleryKind(g)]++;
     return c;
   }, [items]);
-
-  async function upload(list: FileList | File[]) {
-    const files = Array.from(list);
-    if (files.length === 0) return;
-    setError(null);
-    const sizes = await Promise.all(files.map(measure));
-    const problems = files.map((f, i) => rejection(f, sizes[i])).filter(Boolean);
-    if (problems.length) return setError(problems.join(" · "));
-
-    let left = files.length;
-    setUploading(left);
-    try {
-      let latest: Keystone | null = null;
-      for (const [i, file] of files.entries()) {
-        latest = await uploadImages(authedFetch, keystone.slug, [file], "gallery", [sizes[i]]);
-        left -= 1;
-        setUploading(left);
-        onChange({ keystone: latest });
-      }
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setUploading(0);
-    }
-  }
-
-  async function addQr() {
-    setError(null);
-    if (!cleanQrUrl(qr.url)) return setError("Enter a full link starting with https://");
-    setAddingQr(true);
-    try {
-      const exp = await api<Keystone>(`/api/admin/keystones/${keystone.slug}/images`, { method: "POST", json: { kind: "qr", ...qr } });
-      onChange({ keystone: exp });
-      setQr({ url: "", label: "", text: "" });
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setAddingQr(false);
-    }
-  }
 
   const keyOf = (g: { key?: string; src: string }) => g.key ?? g.src;
 
@@ -276,6 +254,11 @@ export default function GalleryTab({
     );
   }
 
+  // The preview: the whole vault, with the selected drop at the top marked New (not the original set).
+  const previewItems = items;
+  const previewDrops: MemberDrop[] = drops.filter((d) => !d.original);
+  const newDrops = selected && !selected.original ? [selected.id] : [];
+
   const summary = (Object.entries(counts) as [keyof typeof counts, number][])
     .filter(([, n]) => n > 0)
     .map(([k, n]) => `${n} ${KIND_LABEL[k].toLowerCase()}${n === 1 ? "" : "s"}`)
@@ -294,91 +277,22 @@ export default function GalleryTab({
           </Field>
         </Panel>
 
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            upload(e.dataTransfer.files);
-          }}
-          onClick={() => !uploading && input.current?.click()}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
-            dragging ? "border-ring bg-secondary/50" : "border-input hover:border-ring hover:bg-secondary/30"
-          }`}
-        >
-          <input
-            ref={input}
-            type="file"
-            accept={ACCEPT}
-            multiple
-            hidden
-            onChange={(e) => {
-              if (e.target.files) upload(e.target.files);
-              e.target.value = "";
+        <DropList keystone={keystone} drops={drops} selected={selected?.id ?? null} onSelect={setSelectedId} onSaved={saved} />
+
+        {selected && (
+          <DropEditor
+            // A fresh form for each drop.
+            key={`${keystone.slug}:${selected.id}`}
+            keystone={keystone}
+            drop={selected}
+            members={detail.members}
+            onSaved={saved}
+            onDeleted={(exp) => {
+              setSelectedId(null);
+              onChange({ keystone: exp });
             }}
           />
-          {uploading ? (
-            <>
-              <GlowBars size="md" label={`Uploading to IPFS… ${uploading} left`} className="text-muted-foreground" />
-            </>
-          ) : (
-            <>
-              <UploadIcon className="size-6 text-muted-foreground" />
-              <p className="mt-2 text-sm font-medium">Drop photos, short clips or audio notes here, or click to upload</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Photos up to {GALLERY_LIMITS.image.bytes / MB} MB · clips up to {GALLERY_LIMITS.video.seconds} s and {GALLERY_LIMITS.video.bytes / MB} MB ·
-                audio up to {GALLERY_LIMITS.audio.seconds / 60} min · stored privately, visible only to holders
-              </p>
-            </>
-          )}
-        </div>
-
-        <Panel title="Add a QR code">
-          <div className="grid gap-3 sm:grid-cols-[1fr_200px_auto] sm:items-end">
-            <Field label="Link">
-              <Input
-
-                type="url"
-                inputMode="url"
-                placeholder="https://"
-                value={qr.url}
-                maxLength={QR_LIMITS.url}
-                onChange={(e) => setQr((q) => ({ ...q, url: e.target.value }))}
-              />
-            </Field>
-            <Field label="Label">
-              <Input
-
-                placeholder="e.g. Afterparty RSVP"
-                value={qr.label}
-                maxLength={QR_LIMITS.label}
-                onChange={(e) => setQr((q) => ({ ...q, label: e.target.value }))}
-                onKeyDown={(e) => e.key === "Enter" && addQr()}
-              />
-            </Field>
-            <Button variant="primary" busy={addingQr} disabled={!qr.url.trim()} onClick={addQr}>
-              Add QR code
-            </Button>
-          </div>
-          <div className="mt-3">
-            <Field label="Front text" hint={`Optional, up to ${QR_LIMITS.text} characters`}>
-              <Textarea
-                className="h-20 resize-none py-2"
-                placeholder="e.g. Show this at the door on night two for early entry."
-                value={qr.text}
-                maxLength={QR_LIMITS.text}
-                onChange={(e) => setQr((q) => ({ ...q, text: e.target.value }))}
-              />
-            </Field>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Holders see a card with the label and front text; tapping it turns it over to the code (with this keystone&apos;s artwork in the centre). In the viewer the back also has Open link. Links stay private to holders.
-          </p>
-        </Panel>
+        )}
 
         {editing && (
           <Panel title="QR card text" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
@@ -414,7 +328,7 @@ export default function GalleryTab({
         )}
 
         {error && <Notice tone="bad">{error}</Notice>}
-        {placeholders && <Notice tone="warn">These are placeholder photos. They&apos;ll be replaced by your first upload.</Notice>}
+        {placeholders && <Notice tone="warn">These are placeholder photos. They&apos;ll be replaced by the first thing you add.</Notice>}
 
         <Panel
           title={items.length ? `${items.length} items${summary ? ` · ${summary}` : ""}` : "Vault"}
@@ -434,13 +348,15 @@ export default function GalleryTab({
 
       {/* ── Live preview ── */}
       <div className="lg:sticky lg:top-20 lg:self-start">
-        <p className="mb-3 text-xs text-muted-foreground">Vault preview · tap an item</p>
+        <p className="mb-3 text-xs text-muted-foreground">
+          {selected && !selected.original ? "The selected drop, as members who get it will see it while it's new" : "Vault preview · tap an item"}
+        </p>
         <PhonePreview>
           <div className="h-full overflow-y-auto">
-            <PlateVault keystone={keystone} items={items} onOpen={setOpen} contained />
+            <PlateVault keystone={keystone} items={previewItems} drops={previewDrops} newDrops={newDrops} onOpen={setOpen} contained />
           </div>
-          {open !== null && items[open] && (
-            <PlateViewer contained items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} logo={keystone.tokenImage} />
+          {open !== null && previewItems[open] && (
+            <PlateViewer contained items={previewItems} index={open} onIndex={setOpen} onClose={() => setOpen(null)} logo={keystone.tokenImage} />
           )}
         </PhonePreview>
       </div>

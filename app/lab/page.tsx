@@ -108,10 +108,14 @@ export default async function LabPage({
   const arranged = gallery.some((g) => g.sameRow !== undefined);
   const landscape = gallery.findIndex((g) => (g.kind ?? "image") === "image" && g.width > g.height);
   if (!arranged && landscape >= 0) gallery[landscape] = { ...gallery[landscape], wide: true };
+  // Drop items always stay (they lead the vault while new); only the original set is trimmed.
+  const dropped = gallery.filter((g) => g.dropId);
+  const base = gallery.filter((g) => !g.dropId);
   const items = (arranged ? [...gallery, ...samples] : [
-    ...gallery.slice(0, 3),
+    ...base.slice(0, 3),
     ...samples,
-    ...gallery.slice(3, 12),
+    ...base.slice(3, 12),
+    ...dropped,
   ]).map((g, i) => ({ ...g, key: g.key ?? `${g.src}#${i}` }));
 
   // The member home: every keystone in the store as if this member held it.
@@ -139,6 +143,7 @@ export default async function LabPage({
         items={items}
         held={held}
         motion={motion === "1"}
+        drops={[...(current.drops ?? [])].sort((a, b) => b.sendAt.localeCompare(a.sendAt)).map(({ id, title, note, sendAt }) => ({ id, title, note, sendAt }))}
       />
   );
 }

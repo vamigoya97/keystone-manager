@@ -22,11 +22,18 @@ export default async function LabConsolePage() {
   const keystones = await Promise.all(
     all.map(async (exp) => {
       const members = await listMembers(exp.slug);
-      const gallery = await resolveGallery(exp.gallery).catch(() => exp.gallery.map((g) => ({ ...g, key: g.src })));
+      let gallery = await resolveGallery(exp.gallery).catch(() => exp.gallery.map((g) => ({ ...g, key: g.src })));
+      // A sample draft (lab only) when the keystone has none, so the draft editor shows: its last two items.
+      let drops = exp.drops;
+      if (gallery.length > 2 && !drops?.some((d) => d.status === "draft")) {
+        const id = "lab-draft";
+        gallery = gallery.map((g, i) => (i >= gallery.length - 2 ? { ...g, dropId: id } : g));
+        drops = [...(drops ?? []), { id, title: "Night two, the full set", note: "Sample draft (lab only)", status: "draft", createdAt: new Date().toISOString(), sendAt: new Date().toISOString() }];
+      }
       return {
         summary: { ...exp, phase: keystonePhase(exp), memberCount: members.filter((m) => !m.revoked).length },
         detail: {
-          keystone: { ...exp, gallery },
+          keystone: { ...exp, gallery, ...(drops ? { drops } : {}) },
           // No chain reads in the lab: the Contract section shows its not-deployed state.
           tokenStats: null,
           members,

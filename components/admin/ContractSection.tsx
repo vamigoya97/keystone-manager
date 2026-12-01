@@ -10,7 +10,7 @@ import { MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS } from "@/lib/theme";
 import { useAuthedFetch } from "@/lib/useAccess";
 import TokenCard from "@/components/nfc/TokenCard";
 import type { Detail } from "./AdminApp";
-import { uploadImages } from "./GalleryTab";
+import { uploadImages } from "./DropsTab";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ExternalLinkIcon } from "lucide-react";
 import { Badge, Button, Notice, Panel, shortAddr, useAdminApi, useCopy } from "./ui";
@@ -211,6 +211,20 @@ export default function ContractSection({
     onChange();
   };
 
+  const createPass = (
+    <CreatePass
+      keystone={keystone}
+      pass={detail.pass}
+      unsaved={unsaved}
+      replacing={!!token.address}
+      networks={detail.deployNetworks ?? []}
+      onDeployed={(exp, tx) => {
+        setLastTx(tx);
+        onChange({ keystone: exp });
+      }}
+    />
+  );
+
   return (
     <div className="space-y-4">
       {lastTx && (
@@ -265,19 +279,11 @@ export default function ContractSection({
             </p>
           )}
           <ContractLinks address={token.address} network={tokenNetwork(token)} deployTx={token.deployTx} minted={Number(tokenStats?.totalSupply ?? 0)} />
+          {/* Replacing the contract is part of this contract's details, last and closed until asked for. */}
+          {createPass}
         </Panel>
       )}
-      <CreatePass
-        keystone={keystone}
-        pass={detail.pass}
-        unsaved={unsaved}
-        replacing={!!keystone.token.address}
-        networks={detail.deployNetworks ?? []}
-        onDeployed={(exp, tx) => {
-          setLastTx(tx);
-          onChange({ keystone: exp });
-        }}
-      />
+      {!token.address && createPass}
     </div>
   );
 }
@@ -374,11 +380,25 @@ function CreatePass({
 
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
-  return (
-    <Panel
-      title={replacing ? "Deploy a new keystone contract" : "Create keystone contract"}
-      action={!open && <Button onClick={() => setOpen(true)}>{replacing ? "New contract" : "Create"}</Button>}
-    >
+  const action = !open && <Button onClick={() => setOpen(true)}>{replacing ? "New contract" : "Create"}</Button>;
+  // A replacement sits inside the Contract card, under its details; a first contract gets its own card.
+  const frame = (children: React.ReactNode) =>
+    replacing ? (
+      <section aria-labelledby="new-contract-heading" className="mt-4 border-t pt-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 id="new-contract-heading" className="text-sm font-medium">Deploy a new keystone contract</h3>
+          {action}
+        </div>
+        {children}
+      </section>
+    ) : (
+      <Panel title="Create keystone contract" action={action}>
+        {children}
+      </Panel>
+    );
+
+  return frame(
+    <>
       <p className="text-sm leading-relaxed text-muted-foreground">
         Deploys a <span className="text-foreground">KeystonePass</span> (ERC-721) owned by the operator&apos;s
         wallet on the network you pick: members claim for free and only the operator can mint. The saved details and artwork are{" "}
@@ -476,7 +496,7 @@ function CreatePass({
           </div>
         </div>
       )}
-    </Panel>
+    </>
   );
 }
 

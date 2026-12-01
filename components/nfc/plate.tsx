@@ -3,7 +3,8 @@
 /* eslint-disable @next/next/no-img-element */
 import GlowBars from "@/components/GlowBars";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { galleryKind, type GalleryItem, type PublicKeystone, type ThemeMedia } from "@/lib/keystones";
+import { galleryKind, type GalleryItem, type MemberDrop, type PublicKeystone, type ThemeMedia } from "@/lib/keystones";
+import { UNTITLED_DROP, formatDropTime } from "@/lib/drops";
 import { formatDuration } from "@/lib/gallery";
 import { resolveTheme } from "@/lib/theme";
 import { animate, motion, useMotionValue, useTransform, useReducedMotion as useMotionReducedMotion } from "motion/react";
@@ -669,9 +670,15 @@ export function PlateVault({
   myKeystones = false,
   contained = false,
   animateGalleryEntrance = false,
+  drops = [],
+  newDrops = [],
 }: {
   keystone: PlateKeystone;
   items: GalleryItem[];
+  /** The member's media drops, newest first (their items are in `items`, with `dropId`). */
+  drops?: MemberDrop[];
+  /** Drops to show as new: at the top of the vault, under their title, each item marked New. */
+  newDrops?: string[];
   /** Access is still being confirmed or the first images are loading: only the loading mark shows. */
   loading?: boolean;
   onOpen: (i: number) => void;
@@ -682,6 +689,11 @@ export function PlateVault({
 }) {
   const banner = resolveTheme(keystone).gallery.banner;
   const logo = keystone.tokenImage;
+  // New drops lead the vault, each under its title; everything else keeps its place.
+  const indexed = items.map((item, index) => ({ item, index }));
+  const fresh = drops.filter((d) => newDrops.includes(d.id) && items.some((g) => g.dropId === d.id));
+  const freshIds = new Set(fresh.map((d) => d.id));
+  const rest = indexed.filter((e) => !e.item.dropId || !freshIds.has(e.item.dropId));
   const reduceMotion = useMotionReducedMotion();
   const fadeGallery = animateGalleryEntrance && !reduceMotion;
   return (
@@ -716,20 +728,23 @@ export function PlateVault({
             {items.length === 0 ? (
               <p className="px-5 pt-10 text-[15px] text-[var(--p-slate)]">Nothing in the vault yet.</p>
             ) : (
-              <div className="flex flex-col gap-[2px]">
-                {vaultRows(items).map((row) =>
-                  row.wide ? (
-                    <VaultItem key={keyOf(items[row.index])} item={items[row.index]} logo={logo} onOpen={() => onOpen(row.index)} />
-                  ) : (
-                    // Side by side at one shared height; a lone item keeps half the width.
-                    <div key={keyOf(items[row.indices[0]])} className={`flex gap-[2px] ${row.indices.length === 1 ? "w-1/2" : ""}`}>
-                      {row.indices.map((i) => (
-                        <VaultItem key={keyOf(items[i])} item={items[i]} logo={logo} onOpen={() => onOpen(i)} style={rowFlex(items[i])} />
-                      ))}
-                    </div>
-                  ),
-                )}
-              </div>
+              <>
+                {fresh.map((d) => (
+                  <section key={d.id} aria-labelledby={`drop-${d.id}`} className="mb-[2px]">
+                    <header className="px-5 pb-4 pt-7">
+                      <p className="flex items-center gap-2 text-[12px] text-[var(--p-slate)]">
+                        <NewMark />
+                        <span>{formatDropTime(d.sendAt)}</span>
+                      </p>
+                      <h2 id={`drop-${d.id}`} className="mt-2 text-[20px] font-semibold leading-tight tracking-[-0.01em]">{d.title || UNTITLED_DROP}</h2>
+                      {d.note && <p className="mt-1.5 text-[14px] leading-[1.5] text-[var(--p-slate)]">{d.note}</p>}
+                    </header>
+                    <VaultGrid entries={indexed.filter((e) => e.item.dropId === d.id)} logo={logo} onOpen={onOpen} fresh />
+                  </section>
+                ))}
+                {fresh.length > 0 && rest.length > 0 && <div className="h-6" aria-hidden />}
+                <VaultGrid entries={rest} logo={logo} onOpen={onOpen} />
+              </>
             )}
           </motion.div>
           <div className="flex-1 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] pt-10">
@@ -755,36 +770,83 @@ export function PlateVault({
 
 const keyOf = (g: GalleryItem) => g.key ?? g.src;
 
+/** The "New" mark on a fresh drop's heading and its tiles. */
+function NewMark({ className = "" }: { className?: string }) {
+  return (
+    <span className={`inline-flex h-5 items-center rounded-full bg-[var(--p-ink)] px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--p-on-ink)] ${className}`}>
+      New
+    </span>
+  );
+}
+
+/** Vault items in rows (vaultRows), opening by their index in the whole vault. */
+function VaultGrid({
+  entries,
+  logo,
+  onOpen,
+  fresh = false,
+}: {
+  entries: { item: GalleryItem; index: number }[];
+  logo?: string;
+  onOpen: (i: number) => void;
+  /** Mark every tile New (a drop the member hasn't seen). */
+  fresh?: boolean;
+}) {
+  if (!entries.length) return null;
+  const list = entries.map((e) => e.item);
+  return (
+    <div className="flex flex-col gap-[2px]">
+      {vaultRows(list).map((row) =>
+        row.wide ? (
+          <VaultItem key={keyOf(list[row.index])} item={list[row.index]} logo={logo} fresh={fresh} onOpen={() => onOpen(entries[row.index].index)} />
+        ) : (
+          // Side by side at one shared height; a lone item keeps half the width.
+          <div key={keyOf(list[row.indices[0]])} className={`flex gap-[2px] ${row.indices.length === 1 ? "w-1/2" : ""}`}>
+            {row.indices.map((i) => (
+              <VaultItem key={keyOf(list[i])} item={list[i]} logo={logo} fresh={fresh} onOpen={() => onOpen(entries[i].index)} style={rowFlex(list[i])} />
+            ))}
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
 /** One vault tile: QR cards flip in place; everything else opens the viewer. */
 function VaultItem({
   item,
   logo,
   onOpen,
+  fresh = false,
   className = "",
   style: sizing,
 }: {
   item: GalleryItem;
   logo?: string;
   onOpen: () => void;
+  fresh?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
   const style = sizing ?? { aspectRatio: plateAspect(item) };
+  const mark = fresh && <NewMark className="pointer-events-none absolute right-2 top-2 z-10 shadow-[0_1px_4px_rgba(0,0,0,0.25)]" />;
   if (galleryKind(item) === "qr") {
     return (
-      <div className={`${sizing ? "min-w-0" : "w-full"} overflow-hidden ${className}`} style={style}>
+      <div className={`relative ${sizing ? "min-w-0" : "w-full"} overflow-hidden ${className}`} style={style}>
         <QrCard item={item} logo={logo} className="h-full w-full" />
+        {mark}
       </div>
     );
   }
   return (
     <button
       onClick={onOpen}
-      aria-label={`Open ${item.alt}`}
+      aria-label={`Open ${item.alt}${fresh ? " (new)" : ""}`}
       className={`relative block ${sizing ? "min-w-0" : "w-full"} overflow-hidden focus-visible:outline-offset-[-2px] ${className}`}
       style={style}
     >
       <PlateTile item={item} />
+      {mark}
     </button>
   );
 }

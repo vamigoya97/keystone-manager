@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import type { GalleryItem } from "@/lib/keystones";
+import type { GalleryItem, MemberDrop } from "@/lib/keystones";
 
 export type AccessStatus = "loading" | "signed-out" | "holder" | "not-holder" | "revoked";
 
@@ -30,6 +30,8 @@ export function useAccess(slug: string) {
   const authedFetch = useAuthedFetch();
   const [status, setStatus] = useState<AccessStatus>("loading");
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
+  const [drops, setDrops] = useState<MemberDrop[]>([]);
+  const [claimedAt, setClaimedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -53,6 +55,8 @@ export function useAccess(slug: string) {
           holder?: boolean;
           revoked?: boolean;
           gallery?: GalleryItem[];
+          drops?: MemberDrop[];
+          claimedAt?: string | null;
           error?: string;
         };
         if (cancelled) return;
@@ -63,6 +67,8 @@ export function useAccess(slug: string) {
         }
         setError(null);
         setGallery(data.gallery ?? []);
+        setDrops(data.drops ?? []);
+        setClaimedAt(data.claimedAt ?? null);
         setStatus(data.revoked ? "revoked" : data.holder ? "holder" : "not-holder");
       })
       .catch(() => {
@@ -77,5 +83,5 @@ export function useAccess(slug: string) {
     };
   }, [ready, authenticated, slug, authedFetch, tick]);
 
-  return { status, gallery, error, refetch, accessCheck };
+  return { status, gallery, drops, claimedAt, error, refetch, accessCheck };
 }

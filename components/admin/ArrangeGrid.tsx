@@ -6,7 +6,7 @@ import { galleryKind, type GalleryItem } from "@/lib/keystones";
 import { PLATE, PlateTile, plateAspect, rowFlex, vaultRows } from "@/components/nfc/plate";
 
 /**
- * Arranging the vault in the Gallery tab. The grid shows the vault's rows
+ * Arranging the vault in the Drops tab. The grid shows the vault's rows
  * exactly as members see them, and every change edits those rows directly,
  * then saves them (order, full-width items and which items share a row):
  *

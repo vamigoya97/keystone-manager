@@ -3,7 +3,7 @@ import { galleryKind } from "./keystones";
 
 /**
  * What can go in a keystone's gallery (the vault) and how big it can be.
- * Client-safe: the Gallery tab checks these before uploading and the
+ * Client-safe: the Drops tab checks these before uploading and the
  * server checks them again.
  */
 export const GALLERY_LIMITS = {
@@ -59,3 +59,24 @@ export function formatDuration(seconds?: number): string {
 }
 
 export const KIND_LABEL: Record<GalleryKind, string> = { image: "Photo", video: "Clip", audio: "Audio note", qr: "QR code" };
+
+/** A file the browser uploaded straight to Pinata (see the Drops tab's uploadImages). */
+export type UploadedItem = { cid?: string; id?: string; type?: string; name?: string; width?: number; height?: number; duration?: number };
+
+/** A private vault item for an uploaded file, or null when the upload isn't a vault file. */
+export function privateGalleryItem(it: UploadedItem): GalleryItem | null {
+  const kind = it.type ? uploadKind(it.type) : null;
+  if (!kind || !it.cid) return null;
+  const audio = kind === "audio";
+  return {
+    kind,
+    alt: (it.name || "").replace(/\.[^.]+$/, ""),
+    width: audio ? 1 : it.width || 1200,
+    height: audio ? 1 : it.height || 1200,
+    ...(kind !== "image" && it.duration ? { duration: Math.round(it.duration * 10) / 10 } : {}),
+    src: `private:${it.cid}`,
+    cid: it.cid,
+    private: true,
+    pinataId: it.id,
+  };
+}

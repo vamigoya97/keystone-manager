@@ -96,7 +96,42 @@ export interface GalleryItem {
    * since) = paired automatically.
    */
   sameRow?: boolean;
+  /** Set when the item arrived in a media drop (Keystone.drops): hidden until the drop is out, and from members it isn't for. */
+  dropId?: string;
 }
+
+/**
+ * A media drop: a batch of items an operator adds to the vault (every
+ * addition after the original set is one), optionally titled.
+ * Its items live in the gallery (with `dropId`); members see them once
+ * `sendAt` has passed, and only when they're in `members` (if set). The vault
+ * marks drops a member hasn't seen yet as new.
+ */
+export interface Drop {
+  id: string;
+  /** Shown above the drop while it's new. Missing → the vault says "New in the vault". */
+  title?: string;
+  /** Optional line shown under the title in the vault. */
+  note?: string;
+  createdAt: string;
+  /** When members can see it (ISO). Equal to createdAt when sent right away. */
+  sendAt: string;
+  /** Lowercase wallet addresses of the members it's for. Missing → every holder. */
+  members?: string[];
+  /** "draft": being put together in the console; members see nothing until it's committed. Missing → committed. */
+  status?: "draft";
+  /**
+   * The vault's original set (id ORIGINAL_DROP): the items it had before drops
+   * existed. Created the first time an operator edits it; never marked New.
+   */
+  original?: boolean;
+}
+
+/** Id of the original-set drop. Vault items with no dropId belong to it. */
+export const ORIGINAL_DROP = "original";
+
+/** What a member is told about a drop: never who else it went to. */
+export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt">;
 
 export const galleryKind = (g: Pick<GalleryItem, "kind">): GalleryKind => g.kind ?? "image";
 
@@ -162,6 +197,8 @@ export interface Keystone {
   chipSecurity?: ChipSecurity;
   /** Operator customization of the tap, claim and gallery steps. */
   theme?: KeystoneTheme;
+  /** Media drops pushed into the vault, oldest first. Operator-only; members get MemberDrop. */
+  drops?: Drop[];
 }
 
 export type ChipSecurity = "static" | "ntag424";
@@ -241,10 +278,10 @@ export interface ClaimStyle {
 }
 
 /** What non-holders may see: everything except the gallery itself. */
-export type PublicKeystone = Omit<Keystone, "gallery"> & { galleryCount: number };
+export type PublicKeystone = Omit<Keystone, "gallery" | "drops"> & { galleryCount: number };
 
-export function toPublic({ gallery, previousSlugs: _p, chipScope: _c, ...rest }: Keystone): PublicKeystone {
-  return { ...rest, galleryCount: gallery.length };
+export function toPublic({ gallery, drops: _d, previousSlugs: _p, chipScope: _c, ...rest }: Keystone): PublicKeystone {
+  return { ...rest, galleryCount: gallery.filter((g) => !g.dropId).length };
 }
 
 export interface Member {

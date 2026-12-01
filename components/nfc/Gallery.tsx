@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { galleryKind, type GalleryItem, type PublicKeystone } from "@/lib/keystones";
 import { useAccess } from "@/lib/useAccess";
+import { markDropsSeen, newDropIds } from "@/lib/drops";
 import { useHoldsOthers } from "./member";
 import { PlateVault, PlateViewer } from "./plate";
 
@@ -12,7 +13,7 @@ export default function Gallery({ keystone }: { keystone: PublicKeystone }) {
   const { slug } = keystone;
   const router = useRouter();
   // Items come from the server only once it has confirmed access.
-  const { status, gallery: items } = useAccess(slug);
+  const { status, gallery: items, drops, claimedAt } = useAccess(slug);
   const [open, setOpen] = useState<number | null>(null);
   const holdsOthers = useHoldsOthers(slug);
 
@@ -25,6 +26,17 @@ export default function Gallery({ keystone }: { keystone: PublicKeystone }) {
   const holder = status === "holder";
   const imagesReady = useFirstImages(holder ? items : null);
 
+  // Drops this browser hasn't shown yet stay marked New for this visit, then count as seen.
+  const [newDrops, setNewDrops] = useState<string[]>([]);
+  const dropKey = holder ? drops.map((d) => d.id).join(",") : null;
+  useEffect(() => {
+    if (dropKey === null) return;
+    const ids = newDropIds(slug, drops, claimedAt);
+    setNewDrops((prev) => [...new Set([...prev, ...ids])]);
+    markDropsSeen(slug, ids);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropKey, slug]);
+
   return (
     <>
       <PlateVault
@@ -32,6 +44,8 @@ export default function Gallery({ keystone }: { keystone: PublicKeystone }) {
         items={holder ? items : []}
         loading={!holder || !imagesReady}
         onOpen={setOpen}
+        drops={holder ? drops : []}
+        newDrops={newDrops}
         myKeystones={holder && holdsOthers}
       />
       {open !== null && holder && items[open] && (

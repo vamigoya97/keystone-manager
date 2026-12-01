@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { GalleryItem, PublicKeystone } from "@/lib/keystones";
+import type { GalleryItem, MemberDrop, PublicKeystone } from "@/lib/keystones";
 import type { AccessStatus } from "@/lib/useAccess";
 import PhonePreview from "@/components/admin/PhonePreview";
 import ArrangeGrid, { step, toggleWide } from "@/components/admin/ArrangeGrid";
@@ -43,10 +43,13 @@ export default function LabView({
   items,
   held,
   motion,
+  drops = [],
 }: {
   keystone: PublicKeystone;
   options: { slug: string; name: string }[];
   items: GalleryItem[];
+  /** The keystone's media drops (their items are in `items`); without any, the lab makes a sample one. */
+  drops?: MemberDrop[];
   held: MemberKeystone[];
   /** Show the claim motion set (film grain, artwork press, and ripple). */
   motion: boolean;
@@ -105,9 +108,10 @@ export default function LabView({
 
       <Section title="The vault" href={`/x/${keystone.slug}/gallery`}>
         <VaultPhone keystone={keystone} items={items} />
+        <DropPhone keystone={keystone} items={items} drops={drops} />
       </Section>
 
-      <Section title="Arrange (Gallery tab)" href="/manager">
+      <Section title="Arrange (Drops tab)" href="/manager">
         <ArrangeDemo keystone={keystone} items={items} />
       </Section>
 
@@ -244,7 +248,7 @@ function SignInSheet({ onContinue, onCancel }: { onContinue: () => void; onCance
   );
 }
 
-/** The Gallery tab's drag-and-drop grid with sample items (not saved), next to the vault it produces. */
+/** The Drops tab's drag-and-drop grid with sample items (not saved), next to the vault it produces. */
 function ArrangeDemo({ keystone, items: initial }: { keystone: PublicKeystone; items: GalleryItem[] }) {
   const [items, setItems] = useState(initial);
   return (
@@ -301,6 +305,34 @@ function VaultPhone({ keystone, items }: { keystone: PublicKeystone; items: Gall
       <figcaption className="mt-3 max-w-[312px]">
         <span className="block text-[13px] font-medium">Vault</span>
         <span className="block text-[12px] text-text-muted">Gallery first, edge to edge; the description and attributes follow</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
+ * The vault with a media drop the member hasn't seen: the keystone's newest
+ * drop, or else a sample made of its last three items.
+ */
+function DropPhone({ keystone, items: base, drops: real }: { keystone: PublicKeystone; items: GalleryItem[]; drops: MemberDrop[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const sample: MemberDrop = { id: "lab-drop", title: "Night two, the full set", note: "Thanks for coming out. Everything from the main stage.", sendAt: new Date().toISOString() };
+  const useReal = real.length > 0 && base.some((g) => g.dropId === real[0].id);
+  const drops = useReal ? real : [sample];
+  const items = useReal ? base : base.map((g, i) => (i >= base.length - 3 ? { ...g, dropId: sample.id } : g));
+  return (
+    <figure>
+      <PhonePreview>
+        <div className="h-full overflow-y-auto">
+          <PlateVault keystone={keystone} items={items} drops={drops} newDrops={[drops[0].id]} onOpen={setOpen} myKeystones contained />
+        </div>
+        {open !== null && items[open] && <PlateViewer items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} logo={keystone.tokenImage} contained />}
+      </PhonePreview>
+      <figcaption className="mt-3 max-w-[312px]">
+        <span className="block text-[13px] font-medium">Vault · new drop</span>
+        <span className="block text-[12px] text-text-muted">
+          {useReal ? "This keystone's newest drop" : "A sample drop (this keystone has none)"}, at the top and marked New until the member has seen it
+        </span>
       </figcaption>
     </figure>
   );

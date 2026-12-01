@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { Button, ConsoleRoot, Field, Notice, TabBar, shortAddr, useAdminApi } from "./ui";
-import GalleryTab from "./GalleryTab";
+import DropsTab from "./DropsTab";
 import MembersTab from "./MembersTab";
 import DetailsTab from "./DetailsTab";
 import CustomizeTab from "./CustomizeTab";
@@ -49,7 +49,7 @@ export type Detail = {
   deployNetworks: NetworkId[];
 };
 
-const TABS = ["Details", "Customize", "Gallery", "Items", "Members"] as const;
+const TABS = ["Details", "Customize", "Drops", "Items", "Members"] as const;
 type Tab = (typeof TABS)[number];
 
 const OPERATOR_KEY = "operator.selected";
@@ -293,8 +293,8 @@ export function OperatorConsole({
 
                 {!detail ? (
                   <div className="flex h-64 items-center justify-center rounded-xl border text-muted-foreground"><GlowBars /></div>
-                ) : tab === "Gallery" ? (
-                  <GalleryTab detail={detail} onChange={onChange} />
+                ) : tab === "Drops" ? (
+                  <DropsTab detail={detail} onChange={onChange} />
                 ) : tab === "Items" ? (
                   <ItemsTab
                     key={detail.keystone.slug}
