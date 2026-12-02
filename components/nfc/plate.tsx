@@ -7,11 +7,12 @@ import { galleryKind, type GalleryItem, type MemberDrop, type PublicKeystone, ty
 import { ORIGINAL_TITLE, UNTITLED_DROP, itemDrop } from "@/lib/drops";
 import { formatDuration } from "@/lib/gallery";
 import { mediaUrl, resolveTheme } from "@/lib/theme";
-import { animate, motion, useMotionValue, useTransform, useReducedMotion as useMotionReducedMotion } from "motion/react";
+import { motion, useReducedMotion as useMotionReducedMotion } from "motion/react";
 import Link from "next/link";
 import type { AccessStatus } from "@/lib/useAccess";
 import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
+import KeystoneOrb, { OrbSlider, type OrbStage } from "./KeystoneOrb";
 import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
@@ -195,105 +196,6 @@ function MotionArtwork({
 
 // ── Claim ────────────────────────────────────────────────────────
 
-const gemstoneParticles = [
-  { rough: [14, 13], cut: [18, 13] },
-  { rough: [28, 9], cut: [30, 13] },
-  { rough: [44, 15], cut: [42, 13] },
-  { rough: [49, 29], cut: [50, 25] },
-  { rough: [45, 40], cut: [40, 38] },
-  { rough: [34, 48], cut: [30, 50] },
-  { rough: [19, 46], cut: [20, 38] },
-  { rough: [9, 31], cut: [10, 25] },
-  { rough: [19, 25], cut: [22, 25] },
-  { rough: [35, 22], cut: [38, 25] },
-  { rough: [27, 37], cut: [30, 36] },
-];
-
-const roughOutline = "M 14 13 L 28 9 L 44 15 L 49 29 L 45 40 L 34 48 L 19 46 L 9 31 Z";
-const cutOutline = "M 18 13 L 30 13 L 42 13 L 50 25 L 40 38 L 30 50 L 20 38 L 10 25 Z";
-
-function AlignmentDiamond({ aligned, busy, reduceMotion }: {
-  aligned: boolean;
-  busy: boolean;
-  reduceMotion: boolean;
-}) {
-  const progress = useMotionValue(aligned ? 1 : 0);
-  const outline = useTransform(progress, [0, 1], [roughOutline, cutOutline]);
-  const fillOpacity = useTransform(progress, [0, 1], [0.06, 0.1]);
-  const cutFacets = useTransform(progress, [0.65, 1], [0, 1]);
-  const roughFacets = useTransform(progress, [0, 0.55], [0.45, 0]);
-  const duration = reduceMotion ? 0 : 0.8;
-  const transition = { duration, ease: "easeInOut" } as const;
-
-  useEffect(() => {
-    if (reduceMotion) {
-      progress.jump(aligned ? 1 : 0);
-      return;
-    }
-    const animation = animate(progress, aligned ? 1 : 0, { duration, ease: "easeInOut" });
-    return () => animation.stop();
-  }, [aligned, duration, progress, reduceMotion]);
-
-  return (
-    <motion.svg
-      aria-hidden="true"
-      viewBox="0 0 60 60"
-      className="size-12 overflow-visible"
-      fill="none"
-      initial={false}
-      animate={reduceMotion ? { y: 0 } : { y: [0, busy ? -3 : -1.5, 0] }}
-      transition={{ duration: reduceMotion ? 0 : busy ? 1.6 : 2.8, ease: "easeInOut", repeat: reduceMotion ? 0 : Infinity }}
-    >
-      <motion.path
-        style={{ d: outline, fillOpacity }}
-        fill="currentColor"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      <motion.g style={{ opacity: cutFacets }}>
-        <path d="M 18 13 L 22 25 L 10 25 M 42 13 L 38 25 H 50 M 30 13 L 22 25 H 38 Z"
-          fill="currentColor" fillOpacity="0.12" />
-        <path d="M 38 25 H 50 L 30 50 Z" fill="currentColor" fillOpacity="0.22" />
-        <path d="M 10 25 H 50 M 18 13 L 22 25 L 30 50 L 38 25 L 42 13 M 22 25 L 30 13 L 38 25"
-          stroke="currentColor" strokeWidth="0.9" strokeLinejoin="round" />
-      </motion.g>
-      <motion.path
-        style={{ opacity: roughFacets }}
-        d="M 14 13 L 19 25 L 9 31 M 19 25 L 35 22 L 44 15 M 19 25 L 27 37 L 34 48 M 27 37 L 35 22 L 45 40"
-        stroke="currentColor"
-        strokeWidth="0.9"
-        strokeLinejoin="round"
-      />
-      {gemstoneParticles.map(({ rough, cut }, index) => {
-        const [x, y] = aligned ? cut : rough;
-        return (
-          <motion.circle
-            key={index}
-            initial={false}
-            animate={{ cx: x, cy: y }}
-            transition={{ ...transition, duration: reduceMotion ? 0 : 0.68, delay: reduceMotion ? 0 : index * 0.012 }}
-            r={index % 3 === 0 ? 1.55 : 1}
-            fill="currentColor"
-            opacity={aligned ? 0.8 : 0.55}
-          />
-        );
-      })}
-      {!reduceMotion && (
-        <motion.g
-          className="origin-center motion-reduce:hidden"
-          animate={{ rotate: 360 }}
-          transition={{ duration: busy ? 2.6 : 5.5, ease: "linear", repeat: Infinity }}
-        >
-          <circle cx="5" cy="29" r="1.3" fill="currentColor" opacity="0.65" />
-          <circle cx="48" cy="10" r="0.9" fill="currentColor" opacity="0.5" />
-          <circle cx="45" cy="51" r="1.1" fill="currentColor" opacity="0.75" />
-        </motion.g>
-      )}
-    </motion.svg>
-  );
-}
-
 export function PlateClaim({
   keystone,
   status,
@@ -340,16 +242,19 @@ export function PlateClaim({
   const forging = loggingIn || phase === "minting";
   const forged = phase === "minted";
   const holder = status === "holder" && !forging && !forged;
+  // Minted and access confirmed: the vault waits for the member to slide the orb in.
+  const enterable = holder || (forged && status === "holder");
   const ready = !holder && !forging && !forged && status !== "revoked" && status !== "loading" && access === "chip";
 
   let statusText: string | undefined;
   if (access === "verifying") statusText = t.verifying;
   else if (loggingIn) statusText = t.login;
+  else if (enterable) statusText = `${t.enterButton}: slide the orb to the right.`;
   else if (vaulting) statusText = t.vault;
   else if (status === "revoked") statusText = "Your access to this keystone was revoked.";
   else if (access === "failed") statusText = `${t.failedCustom || error || t.failed} Hold your phone to the item again.`;
-  else if (phase === "error") statusText = `${error ?? "Forging didn't finish."} Tap the diamond to retry.`;
-  else if (ready) statusText = "Aligned. Tap the diamond to secure this keystone and open the vault.";
+  else if (phase === "error") statusText = `${error ?? "Forging didn't finish."} Tap the orb to retry.`;
+  else if (ready) statusText = "Aligned. Tap the orb to secure this keystone and open the vault.";
   else if (status === "holder") statusText = "You hold this keystone.";
   else if (access === null) statusText = "Hold your phone to the item to secure this keystone.";
 
@@ -357,10 +262,19 @@ export function PlateClaim({
   const aligning = access === "verifying" || (access === "chip" && status === "loading" && !vaulting);
   const action = aligning ? undefined : holder ? onEnter : ready ? onClaim : undefined;
   const aligned = !aligning && (holder || (access === "chip" && status !== "revoked"));
-  const busy = aligning || loggingIn || vaulting;
+  const busy = aligning || loggingIn || (vaulting && !enterable);
   const label = holder ? t.enterButton : t.claimButton;
-  const hasError = status === "revoked" || access === "failed" || phase === "error";
-  const diamondText = busy ? statusText ?? t.verifying : action && !hasError ? label : statusText;
+  const orbStage: OrbStage = enterable
+    ? "enter"
+    : vaulting
+      ? "forging"
+      : loggingIn
+        ? "signing"
+        : ready || phase === "error"
+          ? "ready"
+          : aligning
+            ? "aligning"
+            : "idle";
 
   function activateDiamond() {
     if (motionSet && !reducedMotion) setPress((n) => n + 1);
@@ -394,34 +308,27 @@ export function PlateClaim({
             </div>
           </motion.div>
         </div>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto flex max-w-xl items-center justify-end gap-3 pl-5 pr-[max(20px,env(safe-area-inset-right))] pb-[max(24px,calc(env(safe-area-inset-bottom)+16px))]">
+        {/* The orb, bottom left: solid while aligning, dashed once signed in, then slid to the right to enter. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto flex max-w-xl items-center gap-3 pr-5 pl-[max(12px,env(safe-area-inset-left))] pb-[max(24px,calc(env(safe-area-inset-bottom)+16px))]">
           {press > 0 && motionSet && (
-            <span key={press} aria-hidden className="plate-ripple motion-reduce:hidden" style={{ right: 16, bottom: 18, left: "auto" }} />
+            <span key={press} aria-hidden className="plate-ripple motion-reduce:hidden" style={{ left: 16, bottom: 18 }} />
           )}
-          {diamondText && (
-            <span aria-hidden className="px-2.5 py-1.5 text-sm font-medium text-[var(--p-ink)]">
-              {diamondText}
-            </span>
+          {enterable ? (
+            <OrbSlider label={t.enterButton} onEnter={onEnter} />
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={!action}
+                aria-label={busy ? statusText ?? t.verifying : label}
+                aria-busy={busy}
+                onClick={activateDiamond}
+                className="pointer-events-auto relative grid size-16 shrink-0 place-items-center rounded-full bg-transparent text-[var(--p-ink)] enabled:cursor-pointer enabled:active:opacity-80 focus-visible:outline-offset-2"
+              >
+                <KeystoneOrb stage={orbStage} />
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            disabled={!action}
-            aria-label={busy ? statusText ?? t.verifying : label}
-            aria-busy={busy}
-            onClick={activateDiamond}
-            className="pointer-events-auto relative grid size-16 shrink-0 place-items-center rounded-full bg-transparent text-[var(--p-ink)] enabled:cursor-pointer enabled:active:opacity-80 focus-visible:outline-offset-2"
-          >
-            {aligned && access === "chip" && !reducedMotion && (
-              <motion.span
-                aria-hidden="true"
-                className="pointer-events-none absolute size-10 rounded-full border border-current motion-reduce:hidden"
-                initial={{ scale: 0.8, opacity: 0.65 }}
-                animate={{ scale: 1.9, opacity: 0 }}
-                transition={{ duration: 0.55, ease: "easeOut" }}
-              />
-            )}
-            <AlignmentDiamond aligned={aligned} busy={busy} reduceMotion={reducedMotion} />
-          </button>
         </div>
       </Backdrop>
     </div>
@@ -779,15 +686,17 @@ export function PlateVault({
               </>
             )}
           </motion.div>
-          <div className={`flex-1 pt-10 ${(drop && onAllDrops) || myKeystones ? "pb-4" : "pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]"}`}>
+          <div className="flex-1 pb-4 pt-10">
             <Details keystone={keystone} heading="About this keystone" />
           </div>
           {/* Inside one drop, back goes to the Drops window; otherwise to My Keystones. */}
           {drop && onAllDrops ? (
-            <BackArrow onClick={onAllDrops} label="Back to Drops" />
+            <BackArrow onClick={onAllDrops} label="Back to Drops" mark />
           ) : myKeystones ? (
-            <BackArrow href={`/ko/${encodeURIComponent(keystone.operatorId)}`} label="Back to My Keystones" />
-          ) : null}
+            <BackArrow href={`/ko/${encodeURIComponent(keystone.operatorId)}`} label="Back to My Keystones" mark />
+          ) : (
+            <BackArrow mark />
+          )}
           </motion.div>
         )}
       </div>
@@ -1168,17 +1077,29 @@ function Wave({ className = "" }: { className?: string }) {
  * reach and sticky so it stays put while the page scrolls. No fill or border;
  * a larger, heavier arrow with a soft dark glow so it reads on any background.
  */
-function BackArrow({ href, onClick, label }: { href?: string; onClick?: () => void; label: string }) {
+function BackArrow({ href, onClick, label, mark = false }: {
+  href?: string;
+  onClick?: () => void;
+  /** Without a label there is no arrow, only the mark. */
+  label?: string;
+  /** The Keystone mark, locked, in the corner (the vault). */
+  mark?: boolean;
+}) {
   const arrow = (
     <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_4px_14px_rgba(0,0,0,0.45))] transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
   );
   const cls = "group pointer-events-auto flex h-12 w-12 items-center justify-center text-[var(--p-ink)] hover:no-underline focus-visible:outline-offset-2";
   return (
-    <div className="pointer-events-none sticky bottom-0 mt-auto flex justify-end px-4 pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
-      {href ? (
+    <div className="pointer-events-none sticky bottom-0 mt-auto flex items-center justify-end px-4 pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
+      {!label ? null : href ? (
         <Link href={href} aria-label={label} className={cls}>{arrow}</Link>
       ) : (
         <button type="button" onClick={onClick} aria-label={label} className={cls}>{arrow}</button>
+      )}
+      {mark && (
+        <span className="grid size-16 place-items-center text-[var(--p-ink)] [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.45))]">
+          <KeystoneOrb stage="vault" size={44} />
+        </span>
       )}
     </div>
   );

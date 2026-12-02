@@ -22,14 +22,14 @@ type ClaimCase = {
 };
 
 const CLAIM_CASES: ClaimCase[] = [
-  { id: "i", title: "i · Tap keystone", note: "The rough diamond stays disabled while the chip is checked", status: "signed-out", access: "verifying", phase: "idle" },
-  { id: "ii", title: "ii · Tap to secure", note: "Tap the diamond to continue: log in (when signed out), forge, then the vault", status: "signed-out", access: "chip", phase: "idle" },
+  { id: "i", title: "i · Tap keystone", note: "The orb spins, solid, while the chip is checked", status: "signed-out", access: "verifying", phase: "idle" },
+  { id: "ii", title: "ii · Tap to secure", note: "The orb stops: tap it to log in (when signed out) and forge; the orb turns to dashed lines, then slide it to enter the vault", status: "signed-out", access: "chip", phase: "idle" },
   { id: "iii", title: "iii · Log in", note: "Privy sign-in, only when signed out; forging follows on its own", status: "signed-out", access: "chip", phase: "idle", securing: true },
-  { id: "iv", title: "iv · Open the vault", note: "Forging, then the vault opens on its own: no second tap", status: "not-holder", access: "chip", phase: "minting" },
-  { id: "holder", title: "Holder returns", note: "Already holds it, without a fresh tap: tap the diamond to enter the vault", status: "holder", access: null, phase: "idle" },
-  { id: "failed", title: "Not aligned", note: "The diamond stays disabled; tap the item again", status: "signed-out", access: "failed", phase: "idle", error: "This keystone couldn't be aligned." },
-  { id: "no-tap", title: "No tap yet", note: "The diamond stays disabled until the item is tapped", status: "signed-out", access: null, phase: "idle" },
-  { id: "error", title: "Forge failed", note: "Tap the diamond to retry", status: "not-holder", access: "chip", phase: "error", error: "The network is busy. Try again." },
+  { id: "iv", title: "iv · Open the vault", note: "Signed in and forging: the orb is dashed lines, spinning, while the token is minted", status: "not-holder", access: "chip", phase: "minting" },
+  { id: "holder", title: "Holder returns", note: "Already holds it, without a fresh tap: slide the orb to enter the vault", status: "holder", access: null, phase: "idle" },
+  { id: "failed", title: "Not aligned", note: "The orb stays dim and disabled; tap the item again", status: "signed-out", access: "failed", phase: "idle", error: "This keystone couldn't be aligned." },
+  { id: "no-tap", title: "No tap yet", note: "The orb stays dim and disabled until the item is tapped", status: "signed-out", access: null, phase: "idle" },
+  { id: "error", title: "Forge failed", note: "Tap the orb to retry", status: "not-holder", access: "chip", phase: "error", error: "The network is busy. Try again." },
 ];
 
 /**
@@ -159,10 +159,11 @@ function Phone({ title, note, children }: { title: string; note: string; childre
   );
 }
 
-/** One claim state. Tapping the diamond plays the flow: log in (when signed out), forging, then the vault, automatically. */
+/** One claim state. Tapping the orb plays the flow: log in (when signed out), forging, then slide the orb into the vault. */
 function ClaimPhone({ keystone, c, items, motion }: { keystone: PublicKeystone; c: ClaimCase; items: GalleryItem[]; motion: boolean }) {
   const [phase, setPhase] = useState<MintPhase>(c.phase);
   const [access, setAccess] = useState(c.access);
+  const [status, setStatus] = useState<AccessStatus>(c.status);
 
   // With the motion set, the aligning phone loops checking → aligned to preview the alignment reveal.
   useEffect(() => {
@@ -177,6 +178,7 @@ function ClaimPhone({ keystone, c, items, motion }: { keystone: PublicKeystone; 
 
   function reset() {
     setPhase(c.phase);
+    setStatus(c.status);
     setSignIn(false);
     setInVault(false);
     setRun((r) => r + 1);
@@ -184,8 +186,11 @@ function ClaimPhone({ keystone, c, items, motion }: { keystone: PublicKeystone; 
 
   function finishSecuring() {
     setPhase("minting");
-    setTimeout(() => setInVault(true), 1500);
-    setTimeout(reset, 5000);
+    // Minted and confirmed as a holder, as on the live claim screen: the vault waits for the orb to be slid in.
+    setTimeout(() => {
+      setPhase("minted");
+      setStatus("holder");
+    }, 1800);
   }
 
   return (
@@ -197,7 +202,7 @@ function ClaimPhone({ keystone, c, items, motion }: { keystone: PublicKeystone; 
           ) : (
             <PlateClaim
               keystone={keystone}
-              status={c.status}
+              status={status}
               access={access}
               phase={phase}
               securing={signIn || !!c.securing}

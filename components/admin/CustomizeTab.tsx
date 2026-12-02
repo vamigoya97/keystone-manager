@@ -37,10 +37,10 @@ type PreviewState = {
 const PREVIEW_STATES: PreviewState[] = [
   { id: "tap", title: "Tapped: aligning", note: "The keystone is being checked.", status: "signed-out", access: "verifying", phase: "idle", copy: { key: "aligning", standard: "verifying", max: CLAIM_LIMITS.alertChars } },
   { id: "failed", title: "Not aligned", note: "The tap couldn't be verified.", status: "signed-out", access: "failed", phase: "idle", copy: { key: "failed", standard: "failed", max: CLAIM_LIMITS.alertChars } },
-  { id: "slide", title: "Ready to secure", note: "Tap the diamond here to play the claim.", status: "signed-out", access: "chip", phase: "idle", copy: { key: "secure", standard: "claimButton", max: CLAIM_LIMITS.labelChars } },
+  { id: "slide", title: "Ready to secure", note: "Tap the orb here to play the claim.", status: "signed-out", access: "chip", phase: "idle", copy: { key: "secure", standard: "claimButton", max: CLAIM_LIMITS.labelChars } },
   { id: "login", title: "Log in", note: "Skipped when already signed in.", status: "signed-out", access: "chip", phase: "idle", securing: true, copy: { key: "login", standard: "login", max: CLAIM_LIMITS.labelChars } },
-  { id: "vault", title: "Forging, then the vault", note: "The vault opens on its own.", status: "not-holder", access: "chip", phase: "minting", copy: { key: "vault", standard: "vault", max: CLAIM_LIMITS.labelChars } },
-  { id: "holder", title: "Holder returns", note: "Tap the diamond to enter.", status: "holder", access: null, phase: "idle" },
+  { id: "vault", title: "Forging, then the vault", note: "Then the member slides the orb to open the vault.", status: "not-holder", access: "chip", phase: "minting", copy: { key: "vault", standard: "vault", max: CLAIM_LIMITS.labelChars } },
+  { id: "holder", title: "Holder returns", note: "Slide the orb to enter.", status: "holder", access: null, phase: "idle" },
 ];
 
 /** What this tab owns; the vault banner is set in the Drops tab. */
@@ -264,7 +264,7 @@ export default function CustomizeTab({
               )}
             </fieldset>
             <p className="text-[11px] leading-snug text-muted-foreground/80">
-              Empty fields use the standard wording in grey. Tap the diamond on the preview to play the claim from this state.
+              Empty fields use the standard wording in grey. Tap the orb on the preview to play the claim from this state.
             </p>
           </div>
         }

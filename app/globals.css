@@ -295,6 +295,13 @@ html, body {
   .tap-bump { animation: none; }
 }
 
+/* ── Keystone orb: dashes flowing on the wireframe while forging (components/nfc/KeystoneOrb.tsx) ── */
+.ks-orb-flow { animation: ks-orb-flow 1.2s linear infinite; }
+@keyframes ks-orb-flow { to { stroke-dashoffset: -8.4; } }
+@media (prefers-reduced-motion: reduce) {
+  .ks-orb-flow { animation: none; }
+}
+
 /* ── Glow bars: the loading mark (components/GlowBars.tsx) ──
    Three blurred bars, tallest first, breathing in turn in the current color. */
 .glow-bars {

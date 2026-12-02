@@ -57,7 +57,7 @@ export default function TokenClaim({
   const enteredVault = useRef(false);
   const [access, setAccess] = useState<ClaimAccess>(tap ? "verifying" : source);
   const [tapError, setTapError] = useState<string | null>(null);
-  // The screen shows "securing" while Privy is open. Closing sign-in enables the diamond again.
+  // The screen shows "securing" while Privy is open. Closing sign-in enables the orb again.
   const [signingIn, setSigningIn] = useState(false);
   // Privy reported success: the screen moves on to forging while access is checked.
   const [signedIn, setSignedIn] = useState(false);
@@ -74,9 +74,11 @@ export default function TokenClaim({
   const authedFetch = useAuthedFetch();
   const { status, gallery: items, error: accessError, refetch, accessCheck } = useAccess(slug);
 
-  // Set when the member taps the diamond while signed out; the forge resumes after sign-in.
+  // Set when the member taps the orb while signed out; the forge resumes after sign-in.
   const claimAfterLogin = useRef(false);
   const [vaultCheck, setVaultCheck] = useState<number | null>(null);
+  // Minted and confirmed as a holder: the vault opens when the member slides the orb in.
+  const [slid, setSlid] = useState(false);
   const [phase, setPhase] = useState<MintPhase>("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -90,6 +92,7 @@ export default function TokenClaim({
 
   useEffect(() => {
     if (!completed || vaultCheck !== accessCheck || enteredVault.current || status === "loading") return;
+    if (status === "holder" && !slid) return;
     enteredVault.current = true;
     if (status === "holder") {
       window.history.pushState(null, "", galleryHref);
@@ -98,7 +101,7 @@ export default function TokenClaim({
       // The regular vault route owns access checks and redirects on a failed check.
       router.push(galleryHref);
     }
-  }, [accessCheck, completed, galleryHref, router, status, vaultCheck]);
+  }, [accessCheck, completed, galleryHref, router, slid, status, vaultCheck]);
 
   // Opened by a chip: the claim page is already showing; unlock minting once the
   // chip checks out, then drop the tap query so a reload can't replay a single-use tap.
@@ -190,7 +193,7 @@ export default function TokenClaim({
       signedIn={signedIn}
       error={tapError || error || accessError}
       onClaim={onClaim}
-      onEnter={() => router.push(galleryHref)}
+      onEnter={() => (completed ? setSlid(true) : router.push(galleryHref))}
     />
   );
 }
