@@ -1,14 +1,14 @@
 import { randomBytes } from "crypto";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
 import { DROP_LIMITS, ORIGINAL_TITLE, cleanDropText } from "@/lib/drops";
-import { QR_LIMITS, cleanQrText, cleanQrUrl, privateGalleryItem, type UploadedItem } from "@/lib/gallery";
+import { QR_LIMITS, cleanQrFront, cleanQrText, cleanQrUrl, privateGalleryItem, type UploadedItem } from "@/lib/gallery";
 import { ORIGINAL_DROP, type Drop, type GalleryItem, type Keystone } from "@/lib/keystones";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
 import { sanitizeMedia } from "@/lib/theme";
 import { canonicalSlug, getKeystone, updateKeystone } from "@/lib/store";
 
 type Ctx = { params: Promise<{ slug: string }> };
-type QrInput = { url?: unknown; label?: unknown; text?: unknown };
+type QrInput = { url?: unknown; label?: unknown; text?: unknown; front?: unknown };
 type Fail = { error: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -45,7 +45,9 @@ function qrItem(q: QrInput): GalleryItem | Fail {
   if (!url) return { error: `QR codes need a full http(s) link, up to ${QR_LIMITS.url} characters` };
   const label = (typeof q.label === "string" ? q.label.trim() : "").slice(0, QR_LIMITS.label) || new URL(url).hostname;
   const text = cleanQrText(q.text);
-  return { kind: "qr", src: `qr:${randomBytes(6).toString("hex")}`, url, alt: label, width: 1, height: 1, ...(text ? { text } : {}) };
+  const front = cleanQrFront(q.front);
+  if (front && "error" in front) return front;
+  return { kind: "qr", src: `qr:${randomBytes(6).toString("hex")}`, url, alt: label, width: 1, height: 1, ...(text ? { text } : {}), ...(front ? { front } : {}) };
 }
 
 /** New vault items from uploaded files (`items`) and QR cards (`qrs`). */
@@ -83,7 +85,7 @@ function ensureOriginal(e: Keystone): Drop {
  * right away and needs at least one item.
  *
  * `items` are files the browser already uploaded to Pinata's private network
- * via `/images/sign` (target "gallery"); `qrs` are `{ url, label?, text? }`
+ * via `/images/sign` (target "gallery"); `qrs` are `{ url, label?, text?, front? }`
  * QR cards. They're added to the end of the vault with the drop's id; holders
  * see them from `sendAt` (missing → now), and only the listed `members`
  * (wallet addresses) when set.

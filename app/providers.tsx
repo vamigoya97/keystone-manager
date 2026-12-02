@@ -1,6 +1,7 @@
 "use client";
 
 import { PrivyProvider } from "@privy-io/react-auth";
+import { MotionConfig } from "motion/react";
 import { base, baseSepolia } from "viem/chains";
 
 export default function Providers({ children }: { children: React.ReactNode }) {
@@ -34,7 +35,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         supportedChains: [base, baseSepolia],
       }}
     >
-      {children}
+      {/* Reduced motion: Motion skips transform and layout animations for people who ask for less motion. */}
+      <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </PrivyProvider>
   );
 }

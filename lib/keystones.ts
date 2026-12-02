@@ -88,6 +88,11 @@ export interface GalleryItem {
   url?: string;
   /** QR codes: text on the card's front; tapping the card flips it to the code. */
   text?: string;
+  /**
+   * QR codes: what the card's front shows instead of the label and plain
+   * `text`. Missing → the label and `text`, as cards had before fronts.
+   */
+  front?: QrFront;
   /** Spans both columns of the vault (landscape photos and clips, audio notes). */
   wide?: boolean;
   /**
@@ -134,6 +139,14 @@ export const ORIGINAL_DROP = "original";
 
 /** What a member is told about a drop: never who else it went to. */
 export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt" | "banner" | "original">;
+
+/**
+ * A QR card's front.
+ *  rich   the label over formatted text: **bold**, *italic*, [links](https://…) and
+ *         line breaks (lib/richText parses it; nothing else renders)
+ *  media  a square image or GIF, or a short muted looping clip (public IPFS, like theme media)
+ */
+export type QrFront = { kind: "rich"; rich: string } | { kind: "media"; media: ThemeMedia };
 
 export const galleryKind = (g: Pick<GalleryItem, "kind">): GalleryKind => g.kind ?? "image";
 

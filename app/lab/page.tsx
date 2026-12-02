@@ -94,16 +94,24 @@ export default async function LabPage({
       duration: 84,
       wide: true,
     });
-  if (!has("qr"))
+  // QR cards: one of each front (plain text, rich text, square image, looping clip) the vault doesn't have.
+  const front = (kind: string) =>
+    gallery.some((g) => g.kind === "qr" && (g.front?.kind === kind || (kind === "text" && !g.front) || (kind === "video" && g.front?.kind === "media" && g.front.media.kind === "video")));
+  const qr = { kind: "qr" as const, url: "https://example.com", width: 1, height: 1 };
+  if (!front("text"))
+    samples.push({ ...qr, src: "qr:sample", alt: "Night two, early entry", text: "Show this at the door before 9 pm. One scan per member." });
+  if (!front("rich"))
     samples.push({
-      kind: "qr",
-      src: "qr:sample",
-      url: "https://example.com",
-      alt: "Night two, early entry",
-      text: "Show this at the door before 9 pm. One scan per member.",
-      width: 1,
-      height: 1,
+      ...qr,
+      src: "qr:sample-rich",
+      alt: "Afterparty",
+      front: { kind: "rich", rich: "**Saturday, doors at 11**\nBring this card, *not* a screenshot.\n[See the line-up](https://example.com)" },
     });
+  if (!front("media") && current.tokenImage)
+    samples.push({ ...qr, src: "qr:sample-image", alt: "Merch pickup", front: { kind: "media", media: { kind: "image", src: current.tokenImage } } });
+  const loop = clip ?? gallery.find((g) => g.kind === "video")?.src;
+  if (!front("video") && loop)
+    samples.push({ ...qr, src: "qr:sample-clip", alt: "Backstage pass", front: { kind: "media", media: { kind: "video", src: loop } } });
   // A vault the operator has arranged is shown as arranged, with the samples after it.
   // Otherwise show one landscape photo at full width and mix the samples in, as an operator might.
   const arranged = gallery.some((g) => g.sameRow !== undefined);

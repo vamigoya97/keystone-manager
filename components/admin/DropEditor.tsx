@@ -9,10 +9,10 @@ import type { Drop, Keystone, Member, ThemeMedia } from "@/lib/keystones";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ACCEPT, measure, rejection, uploadFiles } from "./DropsTab";
 import MediaPicker from "./MediaPicker";
+import QrFrontFields, { qrFrontDraft, qrFrontPayload, qrFrontProblem, type QrFrontDraft } from "./QrFrontFields";
 import { Badge, Button, Field, Notice, Panel, shortAddr, useAdminApi } from "./ui";
 
 /** `datetime-local` value for a time, in this browser's zone. */
@@ -154,7 +154,7 @@ export function DropEditor({
   const [chosen, setChosen] = useState<Set<string>>(new Set(drop.members ?? []));
   const [timing, setTiming] = useState<"now" | "later">(scheduled ? "later" : "now");
   const [when, setWhen] = useState(() => localInput(scheduled ? Date.parse(drop.sendAt) : now + 86_400_000));
-  const [qr, setQr] = useState<{ url: string; label: string; text: string } | null>(null);
+  const [qr, setQr] = useState<{ url: string; label: string; front: QrFrontDraft } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -221,8 +221,10 @@ export function DropEditor({
   function addQr() {
     if (!qr) return;
     if (!cleanQrUrl(qr.url)) return setError("Enter a full link starting with https://");
+    const problem = qrFrontProblem(qr.front);
+    if (problem) return setError(problem);
     run("Adding QR code…", async () => {
-      onSaved(await patch({ qrs: [qr] }));
+      onSaved(await patch({ qrs: [{ url: qr.url, label: qr.label, ...qrFrontPayload(qr.front) }] }));
       setQr(null);
     });
   }
@@ -355,15 +357,7 @@ export function DropEditor({
                     <Input placeholder="e.g. Afterparty RSVP" value={qr.label} maxLength={QR_LIMITS.label} onChange={(e) => setQr((q) => q && { ...q, label: e.target.value })} />
                   </Field>
                 </div>
-                <Field label="Front text" hint={`Optional, up to ${QR_LIMITS.text} characters. Holders tap the card to turn it over to the code.`}>
-                  <Textarea
-                    className="h-16 resize-none py-2"
-                    placeholder="e.g. Show this at the door on night two for early entry."
-                    value={qr.text}
-                    maxLength={QR_LIMITS.text}
-                    onChange={(e) => setQr((q) => q && { ...q, text: e.target.value })}
-                  />
-                </Field>
+                <QrFrontFields slug={keystone.slug} label={qr.label} url={qr.url} draft={qr.front} onChange={(front) => setQr((q) => q && { ...q, front })} />
                 <div className="flex justify-end gap-2">
                   <Button onClick={() => setQr(null)}>Cancel</Button>
                   <Button variant="primary" busy={busy === "Adding QR code…"} disabled={!qr.url.trim()} onClick={addQr}>
@@ -372,7 +366,7 @@ export function DropEditor({
                 </div>
               </div>
             ) : (
-              <Button onClick={() => setQr({ url: "", label: "", text: "" })}>
+              <Button onClick={() => setQr({ url: "", label: "", front: qrFrontDraft() })}>
                 <QrCodeIcon />
                 Add a QR code
               </Button>

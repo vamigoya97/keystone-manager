@@ -10,12 +10,12 @@ import type { Detail } from "./AdminApp";
 import PhonePreview from "./PhonePreview";
 import { ArrowLeftIcon, ArrowRightIcon, Trash2Icon } from "lucide-react";
 import { DropEditor, DropList } from "./DropEditor";
+import QrFrontFields, { qrFrontDraft, qrFrontPayload, qrFrontProblem, type QrFrontDraft } from "./QrFrontFields";
 import { consoleDrops, itemDrop } from "@/lib/drops";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button as UiButton } from "@/components/ui/button";
 import { Button, Field, Notice, Panel, useAdminApi } from "./ui";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 
 export type Measured = { width: number; height: number; duration?: number };
 
@@ -136,8 +136,8 @@ export default function DropsTab({
   const api = useAdminApi();
   const authedFetch = useAuthedFetch();
   const [error, setError] = useState<string | null>(null);
-  // The QR card whose front text is being edited.
-  const [editing, setEditing] = useState<{ src: string; label: string; text: string } | null>(null);
+  // The QR card whose label and front are being edited.
+  const [editing, setEditing] = useState<{ src: string; url: string; label: string; front: QrFrontDraft } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const drops = useMemo(() => consoleDrops(keystone), [keystone]);
   /** The drop open in the editor (and marked New in the preview). */
@@ -174,8 +174,8 @@ export default function DropsTab({
     }
   }
 
-  /** Change a QR card's label and front text, and save it. */
-  async function patchItem(src: string, change: { label?: string; text?: string }) {
+  /** Change a QR card's label and front, and save it. */
+  async function patchItem(src: string, change: { label?: string; text?: string; front?: object | null }) {
     setError(null);
     try {
       const exp = await api<Keystone>(`/api/admin/keystones/${keystone.slug}/images`, { method: "PATCH", json: { src, ...change } });
@@ -231,8 +231,8 @@ export default function DropsTab({
           </Button>
         )}
         {kind === "qr" && (
-          <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => setEditing({ src: keyOf(item), label: item.alt, text: item.text ?? "" })}>
-            Edit text
+          <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => setEditing({ src: keyOf(item), url: item.url ?? "", label: item.alt, front: qrFrontDraft(item) })}>
+            Edit front
           </Button>
         )}
         <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => setOpen(Math.max(0, previewItems.findIndex((g) => keyOf(g) === keyOf(item))))}>
@@ -284,7 +284,7 @@ export default function DropsTab({
         <ArrangeGrid key={selected.id} items={items} onArrange={arrange} controls={controls} />
       )}
       {editing && (
-          <Panel title="QR card text" className="border-dashed" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
+          <Panel title="QR card" className="border-dashed" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
             <div className="space-y-3">
               <Field label="Label">
                 <Input
@@ -294,22 +294,17 @@ export default function DropsTab({
                   onChange={(e) => setEditing((x) => x && { ...x, label: e.target.value })}
                 />
               </Field>
-              <Field label="Front text" hint={`Up to ${QR_LIMITS.text} characters; leave empty for the label only`}>
-                <Textarea
-                  className="h-20 resize-none py-2"
-                  value={editing.text}
-                  maxLength={QR_LIMITS.text}
-                  onChange={(e) => setEditing((x) => x && { ...x, text: e.target.value })}
-                />
-              </Field>
+              <QrFrontFields slug={keystone.slug} label={editing.label} url={editing.url} draft={editing.front} onChange={(front) => setEditing((x) => x && { ...x, front })} />
               <div className="flex justify-end">
                 <Button
                   variant="primary"
                   onClick={async () => {
-                    if (await patchItem(editing.src, { label: editing.label, text: editing.text })) setEditing(null);
+                    const problem = qrFrontProblem(editing.front);
+                    if (problem) return setError(problem);
+                    if (await patchItem(editing.src, { label: editing.label, ...qrFrontPayload(editing.front) })) setEditing(null);
                   }}
                 >
-                  Save text
+                  Save card
                 </Button>
               </div>
             </div>

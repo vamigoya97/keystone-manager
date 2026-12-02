@@ -1,5 +1,7 @@
-import type { GalleryItem, GalleryKind } from "./keystones";
+import type { GalleryItem, GalleryKind, QrFront } from "./keystones";
 import { galleryKind } from "./keystones";
+import { cleanRichText } from "./richText";
+import { sanitizeMedia } from "./theme";
 
 /**
  * What can go in a keystone's gallery (the vault) and how big it can be.
@@ -31,6 +33,24 @@ export function canBeWide(item: Pick<GalleryItem, "kind" | "width" | "height">):
 export function cleanQrText(value: unknown): string | undefined {
   const v = typeof value === "string" ? value.replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "").trim().slice(0, QR_LIMITS.text) : "";
   return v || undefined;
+}
+
+/**
+ * A QR card front from a request: `null` or missing → the label and plain text
+ * (undefined); otherwise rich text or square media, or an error.
+ */
+export function cleanQrFront(value: unknown): QrFront | undefined | { error: string } {
+  if (value === undefined || value === null) return undefined;
+  const f = typeof value === "object" ? (value as Record<string, unknown>) : {};
+  if (f.kind === "rich") {
+    const rich = cleanRichText(f.rich);
+    return rich ? { kind: "rich", rich } : { error: "Write the card's rich text, or pick plain text" };
+  }
+  if (f.kind === "media") {
+    const media = sanitizeMedia(f.media);
+    return media ? { kind: "media", media } : { error: "Upload an image or a short clip for the card's front" };
+  }
+  return { error: "A card front is rich text or an image or clip" };
 }
 
 /** Which kind of upload a MIME type is, or null when it isn't allowed. */

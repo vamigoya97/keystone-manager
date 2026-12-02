@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
-import { QR_LIMITS, canBeWide, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
+import { QR_LIMITS, canBeWide, cleanQrFront, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
 import type { GalleryItem } from "@/lib/keystones";
 import { gatewayUrl } from "@/lib/pinata/upload";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
@@ -14,7 +14,8 @@ type UploadedItem = { cid?: string; id?: string; type?: string; name?: string; w
 const real = (g: GalleryItem) => !!g.cid || g.kind === "qr";
 
 /**
- * POST JSON { kind: "qr", url, label, text? } adds a QR code for a link; `text` goes on the card's front.
+ * POST JSON { kind: "qr", url, label, text?, front? } adds a QR code for a link; `text` goes on the card's
+ * front, or `front` gives it rich text or square media instead (see cleanQrFront).
  *
  * POST JSON { target: "gallery" | "token", items } saves files the browser already uploaded straight
  * to Pinata via a signed URL from `/images/sign` (Vercel caps a Function's request body at 4.5 MB, far
@@ -33,6 +34,7 @@ export async function POST(req: Request, { params }: Ctx) {
       url?: unknown;
       label?: unknown;
       text?: unknown;
+      front?: unknown;
       target?: string;
       items?: UploadedItem[];
     };
@@ -42,7 +44,9 @@ export async function POST(req: Request, { params }: Ctx) {
       if (!url) return Response.json({ error: `Enter a full http(s) link, up to ${QR_LIMITS.url} characters` }, { status: 400 });
       const label = (typeof body.label === "string" ? body.label.trim() : "").slice(0, QR_LIMITS.label) || new URL(url).hostname;
       const text = cleanQrText(body.text);
-      const item: GalleryItem = { kind: "qr", src: `qr:${randomBytes(6).toString("hex")}`, url, alt: label, width: 1, height: 1, ...(text ? { text } : {}) };
+      const front = cleanQrFront(body.front);
+      if (front && "error" in front) return Response.json(front, { status: 400 });
+      const item: GalleryItem = { kind: "qr", src: `qr:${randomBytes(6).toString("hex")}`, url, alt: label, width: 1, height: 1, ...(text ? { text } : {}), ...(front ? { front } : {}) };
       const exp = await updateKeystone(slug, (e) => {
         e.gallery = [...e.gallery.filter(real), item];
       });
@@ -115,21 +119,23 @@ export async function DELETE(req: Request, { params }: Ctx) {
 }
 
 /**
- * PATCH { src, wide?, text?, label? } → change one item: span both vault
+ * PATCH { src, wide?, text?, label?, front? } → change one item: span both vault
  * columns (landscape photos and clips, audio notes), or a QR card's front
- * text and label.
+ * text, label and front (null → back to the label and plain text).
  */
 export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const slug = await canonicalSlug((await params).slug);
     await requireKeystoneOperator(req, slug);
-    const body = (await req.json().catch(() => ({}))) as { src?: string; wide?: unknown; text?: unknown; label?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { src?: string; wide?: unknown; text?: unknown; label?: unknown; front?: unknown };
     const item = (await getKeystone(slug))?.gallery.find((g) => g.src === body.src);
     if (!item) return Response.json({ error: "Item not found" }, { status: 404 });
     if (body.wide !== undefined && typeof body.wide !== "boolean") return Response.json({ error: "wide must be true or false" }, { status: 400 });
     if (body.wide && !canBeWide(item)) return Response.json({ error: "Only landscape photos and clips, and audio notes, can be full width" }, { status: 400 });
     const isQr = item.kind === "qr";
-    if ((body.text !== undefined || body.label !== undefined) && !isQr) return Response.json({ error: "Only QR codes have card text" }, { status: 400 });
+    if ((body.text !== undefined || body.label !== undefined || body.front !== undefined) && !isQr) return Response.json({ error: "Only QR codes have card text" }, { status: 400 });
+    const front = cleanQrFront(body.front);
+    if (front && "error" in front) return Response.json(front, { status: 400 });
 
     const exp = await updateKeystone(slug, (e) => {
       const g = e.gallery.find((x) => x.src === body.src);
@@ -142,6 +148,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
         const text = cleanQrText(body.text);
         if (text) g.text = text;
         else delete g.text;
+      }
+      if (isQr && body.front !== undefined) {
+        if (front) g.front = front;
+        else delete g.front;
       }
       if (isQr && typeof body.label === "string") {
         g.alt = body.label.trim().slice(0, QR_LIMITS.label) || g.alt;

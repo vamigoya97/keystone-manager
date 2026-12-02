@@ -3,6 +3,7 @@
 import GlowBars from "@/components/GlowBars";
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import { usePrivy } from "@privy-io/react-auth";
 import type { ThemeMedia } from "@/lib/keystones";
 import { signIn } from "@/lib/signIn";
@@ -56,9 +57,19 @@ export function OperatorsView({ keystones, background, selected, state, error, o
         <>
           <div id="operator-focus" role={groups.length > 1 ? "tabpanel" : undefined} className="flex flex-1 flex-col items-center justify-center gap-6 px-5 pt-[max(40px,calc(env(safe-area-inset-top)+24px))]">
             <Link href={`/ko/${encodeURIComponent(current.operator.id)}`} aria-label={`${current.operator.name}, ${current.active.length} keystone${current.active.length === 1 ? "" : "s"}`} className="tap-bump group block text-inherit hover:no-underline focus-visible:outline-offset-4" style={{ borderRadius: `${style.iconRadius}%`, translate: iconShift }}>
-              <span className="flex aspect-square items-center justify-center overflow-hidden bg-white/5 text-[56px] transition-transform group-hover:scale-[1.02]" style={{ width: iconWidth, borderRadius: `${style.iconRadius}%`, border: borderCss(style.iconBorderWidth, style.iconBorderColor), boxShadow: iconShadow(style.iconShadow) }}>
+              {/* Springs in when the operator changes; lifts on hover, presses on tap. The CSS bump runs on the link around it. */}
+              <motion.span
+                key={current.operator.id}
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: "spring", visualDuration: 0.35, bounce: 0.25 }}
+                className="flex aspect-square items-center justify-center overflow-hidden bg-white/5 text-[56px]"
+                style={{ width: iconWidth, borderRadius: `${style.iconRadius}%`, border: borderCss(style.iconBorderWidth, style.iconBorderColor), boxShadow: iconShadow(style.iconShadow) }}
+              >
                 {current.operator.appearance?.icon ? <MediaView media={current.operator.appearance.icon} className="h-full w-full object-cover" /> : current.operator.name.charAt(0).toUpperCase()}
-              </span>
+              </motion.span>
             </Link>
           </div>
           {groups.length > 1 && (

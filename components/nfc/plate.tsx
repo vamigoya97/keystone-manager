@@ -6,14 +6,16 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { galleryKind, type GalleryItem, type MemberDrop, type PublicKeystone, type ThemeMedia } from "@/lib/keystones";
 import { ORIGINAL_TITLE, UNTITLED_DROP, itemDrop } from "@/lib/drops";
 import { formatDuration } from "@/lib/gallery";
-import { resolveTheme } from "@/lib/theme";
+import { mediaUrl, resolveTheme } from "@/lib/theme";
 import { animate, motion, useMotionValue, useTransform, useReducedMotion as useMotionReducedMotion } from "motion/react";
 import Link from "next/link";
 import type { AccessStatus } from "@/lib/useAccess";
 import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import QrCode from "./QrCode";
+import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
+import AudioCard, { AudioNote } from "./AudioCard";
 import { borderCss, dropAspect, dropsStyle, keystoneShadow, keystonesStyle, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
@@ -561,41 +563,70 @@ export function PlateTile({ item, logo }: { item: GalleryItem; logo?: string }) 
       </>
     );
   }
-  if (kind === "audio") {
-    if (item.wide) {
-      return (
-        <div className="flex h-full w-full items-center gap-4 bg-[var(--p-raised)] px-5 text-left">
-          <Wave className="h-7 w-7 shrink-0 text-[var(--p-slate)]" />
-          <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 text-[15px] font-medium leading-snug">{item.alt}</span>
-            <span className="mt-0.5 block text-[12px] tabular-nums text-[var(--p-slate)]">{formatDuration(item.duration) || "Audio"}</span>
-          </span>
-          <Play className="h-5 w-5 shrink-0" />
-        </div>
-      );
-    }
-    return (
-      <div className="flex h-full w-full flex-col justify-end gap-1 bg-[var(--p-raised)] p-3 text-left">
-        <Wave className="mb-auto h-5 w-5 text-[var(--p-slate)]" />
-        <span className="line-clamp-2 text-[13px] font-medium leading-snug">{item.alt}</span>
-        <span className="text-[12px] tabular-nums text-[var(--p-slate)]">{formatDuration(item.duration) || "Audio"}</span>
-      </div>
-    );
-  }
+  if (kind === "audio") return <AudioNote item={item} />;
   if (kind === "qr") return <QrFront item={item} />;
   return <img src={item.src} alt={item.alt} loading="lazy" className="h-full w-full object-cover" />;
 }
 
-/** A QR card's front: its label and text, with a small code mark showing there's a code behind. */
+/**
+ * A QR card's front, with a small code mark showing there's a code behind: the
+ * label over its plain text (cards without a `front`), the label over rich
+ * text, or square media edge to edge.
+ */
 function QrFront({ item, large = false }: { item: GalleryItem; large?: boolean }) {
+  const front = item.front;
+  if (front?.kind === "media") {
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-[var(--p-raised)]">
+        <QrFrontMedia media={front.media} alt={item.alt} />
+        <QrMark className={`absolute bottom-3 left-3 text-white [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.6))] ${large ? "h-6 w-6" : "h-4 w-4"}`} />
+      </div>
+    );
+  }
   return (
     <div className={`flex h-full w-full flex-col bg-[var(--p-raised)] text-left ${large ? "p-7" : "p-4"}`}>
       <span className={`font-semibold leading-snug tracking-[-0.01em] ${large ? "text-[22px]" : "line-clamp-2 text-[15px]"}`}>{item.alt}</span>
-      {item.text && (
-        <span className={`mt-2 whitespace-pre-line leading-[1.5] text-[var(--p-slate)] ${large ? "text-[15px]" : "line-clamp-4 text-[12px]"}`}>{item.text}</span>
+      {front?.kind === "rich" ? (
+        <RichText source={front.rich} className={`mt-2 leading-[1.5] text-[var(--p-slate)] ${large ? "text-[15px]" : "line-clamp-4 text-[12px]"}`} />
+      ) : (
+        item.text && (
+          <span className={`mt-2 whitespace-pre-line leading-[1.5] text-[var(--p-slate)] ${large ? "text-[15px]" : "line-clamp-4 text-[12px]"}`}>{item.text}</span>
+        )
       )}
       <QrMark className={`mt-auto shrink-0 text-[var(--p-slate)] ${large ? "h-6 w-6" : "h-4 w-4"}`} />
     </div>
+  );
+}
+
+/**
+ * A QR card front's square media: an image cropped to the square, or a short
+ * clip played muted on loop with no controls. Members who ask for less motion
+ * get its first frame, still.
+ */
+function QrFrontMedia({ media, alt }: { media: ThemeMedia; alt: string }) {
+  const reduced = useReducedMotion();
+  const video = useRef<HTMLVideoElement>(null);
+  const src = mediaUrl(media.src);
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (reduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches) v.pause();
+    else v.play().catch(() => {});
+  }, [reduced]);
+  if (media.kind === "image") return <img src={src} alt={alt} loading="lazy" className="h-full w-full object-cover" />;
+  return (
+    <video
+      ref={video}
+      // The fragment shows the first frame when it isn't playing.
+      src={`${src}#t=0.1`}
+      muted
+      loop={!reduced}
+      playsInline
+      preload={reduced ? "metadata" : "auto"}
+      disablePictureInPicture
+      aria-label={alt}
+      className="h-full w-full object-cover"
+    />
   );
 }
 
@@ -624,7 +655,7 @@ function QrBack({ item, logo, large = false }: { item: GalleryItem; logo?: strin
  * tapping (or Enter/Space) turns it over to the code, and again to turn it
  * back. The turn is the one motion here, and only on request.
  */
-function QrCard({ item, logo, large = false, className = "" }: { item: GalleryItem; logo?: string; large?: boolean; className?: string }) {
+export function QrCard({ item, logo, large = false, className = "" }: { item: GalleryItem; logo?: string; large?: boolean; className?: string }) {
   const [flipped, setFlipped] = useState(false);
   const flip = () => setFlipped((f) => !f);
   return (
@@ -643,7 +674,7 @@ function QrCard({ item, logo, large = false, className = "" }: { item: GalleryIt
       className={`relative cursor-pointer [perspective:1200px] focus-visible:outline-offset-[-2px] ${className}`}
     >
       <div
-        className={`relative h-full w-full transition-transform duration-500 ease-out [transform-style:preserve-3d] ${flipped ? "[transform:rotateY(180deg)]" : ""}`}
+        className={`relative h-full w-full transition-transform duration-500 ease-out motion-reduce:transition-none [transform-style:preserve-3d] ${flipped ? "[transform:rotateY(180deg)]" : ""}`}
       >
         <div className="absolute inset-0 [backface-visibility:hidden]" aria-hidden={flipped}>
           <QrFront item={item} large={large} />
@@ -748,30 +779,15 @@ export function PlateVault({
               </>
             )}
           </motion.div>
-          <div className="flex-1 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] pt-10">
+          <div className={`flex-1 pt-10 ${(drop && onAllDrops) || myKeystones ? "pb-4" : "pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]"}`}>
             <Details keystone={keystone} heading="About this keystone" />
-            {/* Inside one drop, the only way back is to the Drops window. */}
-            {drop && onAllDrops ? (
-              <div className="px-5 pt-10">
-                <button
-                  type="button"
-                  onClick={onAllDrops}
-                  className="flex h-12 w-full items-center justify-center rounded-full border border-current text-[15px] font-medium text-[var(--p-ink)] active:opacity-80 focus-visible:outline-offset-2"
-                >
-                  Drops
-                </button>
-              </div>
-            ) : myKeystones && (
-              <div className="px-5 pt-10">
-                <Link
-                  href={`/ko/${encodeURIComponent(keystone.operatorId)}`}
-                  className="flex h-12 w-full items-center justify-center rounded-full border border-current text-[15px] font-medium text-[var(--p-ink)] active:opacity-80 focus-visible:outline-offset-2"
-                >
-                  My Keystones
-                </Link>
-              </div>
-            )}
           </div>
+          {/* Inside one drop, back goes to the Drops window; otherwise to My Keystones. */}
+          {drop && onAllDrops ? (
+            <BackArrow onClick={onAllDrops} label="Back to Drops" />
+          ) : myKeystones ? (
+            <BackArrow href={`/ko/${encodeURIComponent(keystone.operatorId)}`} label="Back to My Keystones" />
+          ) : null}
           </motion.div>
         )}
       </div>
@@ -873,13 +889,24 @@ export function PlateDrops({
               className={row ? "flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]" : "flex flex-col items-center"}
               style={{ gap: look.cardGap, padding: look.cardPadding, scrollPaddingInline: look.cardPadding, translate: shift }}
             >
-              {drops.map((d) => {
+              {drops.map((d, i) => {
                 const cover = dropCover(d, items, keystoneBanner);
                 const fresh = newDrops.includes(d.id);
                 return (
-                  <li key={d.id} className={row ? "shrink-0 snap-center" : "w-full"} style={{ width: `${look.cardSize}%`, ...(row ? {} : { maxWidth: "100%" }) }}>
-                    <button
+                  <motion.li
+                    key={d.id}
+                    // Slide up in turn when the window opens.
+                    initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ type: "spring", visualDuration: 0.4, bounce: 0.15, delay: Math.min(i, 5) * 0.07 }}
+                    className={row ? "shrink-0 snap-center" : "w-full"}
+                    style={{ width: `${look.cardSize}%`, ...(row ? {} : { maxWidth: "100%" }) }}
+                  >
+                    <motion.button
                       type="button"
+                      whileHover={{ scale: 1.015 }}
+                      whileTap={{ scale: 0.97 }}
+                      transition={{ type: "spring", visualDuration: 0.3, bounce: 0.25 }}
                       onClick={() => onOpen(d.id)}
                       aria-label={`Open ${dropTitle(d)}${fresh ? " (new)" : ""}`}
                       className="relative block w-full overflow-hidden focus-visible:outline-offset-2"
@@ -887,23 +914,17 @@ export function PlateDrops({
                     >
                       {cover && <MediaView media={cover} className="h-full w-full object-cover" />}
                       {fresh && <NewMark className="absolute right-3 top-3 shadow-[0_1px_4px_rgba(0,0,0,0.25)]" />}
-                    </button>
-                  </li>
+                    </motion.button>
+                  </motion.li>
                 );
               })}
             </ul>
-            <div className="flex-1 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] pt-6">
-              {myKeystones && (
-                <div className="px-5">
-                  <Link
-                    href={`/ko/${encodeURIComponent(keystone.operatorId)}`}
-                    className="flex h-12 w-full items-center justify-center rounded-full border border-current text-[15px] font-medium text-[var(--p-ink)] active:opacity-80 focus-visible:outline-offset-2"
-                  >
-                    My Keystones
-                  </Link>
-                </div>
-              )}
-            </div>
+            <div className="flex-1 pt-6" />
+            {myKeystones ? (
+              <BackArrow href={`/ko/${encodeURIComponent(keystone.operatorId)}`} label="Back to My Keystones" />
+            ) : (
+              <div className="pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]" />
+            )}
           </motion.div>
         )}
       </div>
@@ -971,6 +992,15 @@ function VaultItem({
 }) {
   const style = sizing ?? { aspectRatio: plateAspect(item) };
   const mark = fresh && <NewMark className="pointer-events-none absolute right-2 top-2 z-10 shadow-[0_1px_4px_rgba(0,0,0,0.25)]" />;
+  if (galleryKind(item) === "audio") {
+    // Plays in its card; it doesn't open the viewer.
+    return (
+      <div className={`relative ${sizing ? "min-w-0" : "w-full"} overflow-hidden ${className}`} style={style}>
+        <AudioCard item={item} />
+        {mark}
+      </div>
+    );
+  }
   if (galleryKind(item) === "qr") {
     return (
       <div className={`relative ${sizing ? "min-w-0" : "w-full"} overflow-hidden ${className}`} style={style}>
@@ -1112,14 +1142,6 @@ function Slide({ item, index, active, logo }: { item: GalleryItem; index: number
   return <img src={item.src} alt={item.alt} draggable={false} className="max-h-full w-full object-contain" />;
 }
 
-function Play({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
-      <path d="M8 5.5v13l11-6.5z" />
-    </svg>
-  );
-}
-
 /** A tiny QR glyph: three corner squares and a dot. */
 function QrMark({ className = "" }: { className?: string }) {
   return (
@@ -1138,6 +1160,27 @@ function Wave({ className = "" }: { className?: string }) {
     <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden>
       <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/**
+ * The member screens' back control: an arrow at the bottom right, within thumb
+ * reach and sticky so it stays put while the page scrolls. No fill or border;
+ * a larger, heavier arrow with a soft dark glow so it reads on any background.
+ */
+function BackArrow({ href, onClick, label }: { href?: string; onClick?: () => void; label: string }) {
+  const arrow = (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_4px_14px_rgba(0,0,0,0.45))] transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
+  );
+  const cls = "group pointer-events-auto flex h-12 w-12 items-center justify-center text-[var(--p-ink)] hover:no-underline focus-visible:outline-offset-2";
+  return (
+    <div className="pointer-events-none sticky bottom-0 mt-auto flex justify-end px-4 pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
+      {href ? (
+        <Link href={href} aria-label={label} className={cls}>{arrow}</Link>
+      ) : (
+        <button type="button" onClick={onClick} aria-label={label} className={cls}>{arrow}</button>
+      )}
+    </div>
   );
 }
 
@@ -1256,9 +1299,12 @@ export function PlateHome({
             {keystones.map((k, index) => (
               <motion.div
                 key={k.slug}
-                initial={reduceMotion ? false : { y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.28, delay: Math.min(index, 5) * 0.035, ease: "easeOut" }}
+                // Settles in one after another; lifts on hover, presses on tap.
+                initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                whileHover={{ scale: 1.025 }}
+                whileTap={{ scale: 0.96 }}
+                transition={{ type: "spring", visualDuration: 0.4, bounce: 0.2, delay: Math.min(index, 5) * 0.06 }}
                 className={row ? "shrink-0 snap-center" : undefined}
                 style={row ? { width: style.keystoneSize } : undefined}
               >
@@ -1267,15 +1313,7 @@ export function PlateHome({
             ))}
           </div>
         )}
-        {/* Back sits bottom right, within thumb reach; sticky so it stays put while the column scrolls. */}
-        {backHref && (
-          <div className="pointer-events-none sticky bottom-0 mt-auto flex justify-end px-4 pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
-            {/* No fill or border: a larger, heavier arrow with a soft dark glow so it reads on any background. */}
-            <Link href={backHref} aria-label="Back to Operators" className="group pointer-events-auto flex h-12 w-12 items-center justify-center text-inherit hover:no-underline focus-visible:outline-offset-2">
-              <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_4px_14px_rgba(0,0,0,0.45))] transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
-            </Link>
-          </div>
-        )}
+        {backHref && <BackArrow href={backHref} label="Back to Operators" />}
       </div>
     </div>
   );
