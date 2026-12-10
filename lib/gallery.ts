@@ -1,4 +1,4 @@
-import type { GalleryItem, GalleryKind, QrFront } from "./keystones";
+import type { GalleryItem, GalleryKind, QrCardStyle, QrFront } from "./keystones";
 import { galleryKind } from "./keystones";
 import { cleanRichText } from "./richText";
 import { sanitizeMedia } from "./theme";
@@ -68,6 +68,22 @@ export function cleanQrFront(value: unknown): QrFront | undefined | { error: str
     return media ? { kind: "media", media } : { error: "Upload an image or a short clip for the card's front" };
   }
   return { error: "A card front is rich text or an image or clip" };
+}
+
+/** A QR card front's text size range, % of standard. */
+export const QR_TEXT_SIZE = { min: 80, max: 200, standard: 100 } as const;
+
+/** A QR card's look from a request: `null` → standard (undefined); out-of-range sizes clamp, bad colors drop. */
+export function cleanQrCard(value: unknown): QrCardStyle | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const v = value as Record<string, unknown>;
+  const out: QrCardStyle = {};
+  if (typeof v.textSize === "number" && Number.isFinite(v.textSize)) {
+    const size = Math.min(QR_TEXT_SIZE.max, Math.max(QR_TEXT_SIZE.min, Math.round(v.textSize)));
+    if (size !== QR_TEXT_SIZE.standard) out.textSize = size;
+  }
+  if (typeof v.background === "string" && /^#[0-9a-fA-F]{6}$/.test(v.background)) out.background = v.background.toUpperCase();
+  return out.textSize || out.background ? out : undefined;
 }
 
 /** Which kind of upload a MIME type is, or null when it isn't allowed. */

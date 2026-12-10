@@ -98,6 +98,8 @@ export interface GalleryItem {
    * `text`. Missing → the label and `text`, as cards had before fronts.
    */
   front?: QrFront;
+  /** QR codes: the text front's look (text size, background). Missing → standard. */
+  qrCard?: QrCardStyle;
   /** Spans both columns of the vault (landscape photos and clips, audio notes). */
   wide?: boolean;
   /**
@@ -151,6 +153,9 @@ export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt" | "banner
  *         line breaks (lib/richText parses it; nothing else renders)
  *  media  a square image or GIF, or a short muted looping clip (public IPFS, like theme media)
  */
+/** A QR card front's look: text size as % of standard (80–200), background #RRGGBB (text turns light on dark). */
+export type QrCardStyle = { textSize?: number; background?: string };
+
 export type QrFront = { kind: "rich"; rich: string } | { kind: "media"; media: ThemeMedia };
 
 export const galleryKind = (g: Pick<GalleryItem, "kind">): GalleryKind => g.kind ?? "image";

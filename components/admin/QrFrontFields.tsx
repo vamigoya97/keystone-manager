@@ -2,8 +2,9 @@
 
 import { useRef } from "react";
 import { BoldIcon, ItalicIcon, LinkIcon } from "lucide-react";
-import { QR_LIMITS } from "@/lib/gallery";
-import type { GalleryItem, QrFront, ThemeMedia } from "@/lib/keystones";
+import { QR_LIMITS, QR_TEXT_SIZE } from "@/lib/gallery";
+import type { GalleryItem, QrCardStyle, QrFront, ThemeMedia } from "@/lib/keystones";
+import { Slider } from "@/components/ui/slider";
 import { RICH_LIMIT, safeHref } from "@/lib/richText";
 import { ON_DARK, PLATE, QrCard } from "@/components/nfc/plate";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -12,19 +13,20 @@ import MediaPicker from "./MediaPicker";
 import { Button, Field } from "./ui";
 
 /** A QR card's front while an operator edits it. `kind` "text" is the label and plain text cards always had. */
-export type QrFrontDraft = { kind: "text" | "rich" | "media"; text: string; rich: string; media?: ThemeMedia };
+export type QrFrontDraft = { kind: "text" | "rich" | "media"; text: string; rich: string; media?: ThemeMedia; card: QrCardStyle };
 
-export const qrFrontDraft = (item?: Pick<GalleryItem, "text" | "front">): QrFrontDraft => ({
+export const qrFrontDraft = (item?: Pick<GalleryItem, "text" | "front" | "qrCard">): QrFrontDraft => ({
   kind: item?.front?.kind ?? "text",
   text: item?.text ?? "",
   rich: item?.front?.kind === "rich" ? item.front.rich : "",
   media: item?.front?.kind === "media" ? item.front.media : undefined,
+  card: { ...item?.qrCard },
 });
 
-/** What the images and drops APIs take: `text` stays as it was, `front` null means plain text. */
-export function qrFrontPayload(d: QrFrontDraft): { text: string; front: QrFront | null } {
+/** What the images and drops APIs take: `text` stays as it was, `front` null means plain text, `qrCard` null the standard look. */
+export function qrFrontPayload(d: QrFrontDraft): { text: string; front: QrFront | null; qrCard: QrCardStyle | null } {
   const front: QrFront | null = d.kind === "rich" ? { kind: "rich", rich: d.rich } : d.kind === "media" && d.media ? { kind: "media", media: d.media } : null;
-  return { text: d.text, front };
+  return { text: d.text, front, qrCard: d.card.textSize || d.card.background ? d.card : null };
 }
 
 /** Why the draft can't be saved yet, if it can't. */
@@ -85,7 +87,16 @@ export default function QrFrontFields({
     height: 1,
     ...(draft.text.trim() ? { text: draft.text.trim() } : {}),
     ...(qrFrontPayload(draft).front ? { front: qrFrontPayload(draft).front! } : {}),
+    ...(qrFrontPayload(draft).qrCard ? { qrCard: qrFrontPayload(draft).qrCard! } : {}),
   };
+  /** One look setting; undefined (or the standard size) clears it. */
+  const setCard = (patch: QrCardStyle) => {
+    const card = { ...draft.card, ...patch };
+    if (!card.textSize || card.textSize === QR_TEXT_SIZE.standard) delete card.textSize;
+    if (!card.background) delete card.background;
+    set({ card });
+  };
+  const size = draft.card.textSize ?? QR_TEXT_SIZE.standard;
 
   return (
     <div className="grid gap-4 sm:grid-cols-[1fr_168px]">
@@ -137,6 +148,36 @@ export default function QrFrontFields({
           <Field label="Front media" hint="Shown square, cropped from the centre. Clips play muted on loop; members who ask for less motion see the first frame.">
             <MediaPicker slug={slug} media={draft.media} onChange={(m) => set({ media: m })} />
           </Field>
+        )}
+        {draft.kind !== "media" && (
+          <div className="grid gap-2 rounded-lg border p-3 text-xs">
+            <div className="grid gap-0.5">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Text size</span>
+                <span className="tabular-nums text-muted-foreground">{size === QR_TEXT_SIZE.standard ? "Standard" : `${size}%`}</span>
+              </div>
+              <Slider className="py-2" min={QR_TEXT_SIZE.min} max={QR_TEXT_SIZE.max} step={5} value={[size]} onValueChange={([v]) => setCard({ textSize: v })} aria-label="Card text size" />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">Background</span>
+              <span className="flex items-center gap-2">
+                {draft.card.background && (
+                  <button type="button" onClick={() => setCard({ background: undefined })} className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
+                    Standard
+                  </button>
+                )}
+                <span className="font-mono tabular-nums text-muted-foreground">{draft.card.background ?? "Standard"}</span>
+                <input
+                  type="color"
+                  value={(draft.card.background ?? "#262626").toLowerCase()}
+                  onChange={(e) => setCard({ background: e.target.value.toUpperCase() })}
+                  aria-label="Card background color"
+                  className="size-6 cursor-pointer rounded border border-input bg-transparent p-0.5"
+                />
+              </span>
+            </div>
+            <p className="text-muted-foreground">Text turns light on dark backgrounds. The code side stays black on white so it always scans.</p>
+          </div>
         )}
       </div>
       <div className="space-y-1.5">

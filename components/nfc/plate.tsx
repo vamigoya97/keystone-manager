@@ -500,14 +500,25 @@ function QrFront({ item, large = false }: { item: GalleryItem; large?: boolean }
       </div>
     );
   }
+  // The operator's look: text size (% of standard) and background, with ink that reads on it.
+  const scale = (item.qrCard?.textSize ?? 100) / 100;
+  const bg = item.qrCard?.background;
+  const px = (n: number) => `${Math.round(n * scale * 10) / 10}px`;
+  const look: CSSProperties = bg
+    ? { background: bg, ...(isDark(bg) ? ON_DARK : { ["--p-ink" as string]: "#161616", ["--p-slate" as string]: "#66665F" }), color: "var(--p-ink)" }
+    : {};
   return (
-    <div className={`flex h-full w-full flex-col bg-[var(--p-raised)] text-left ${large ? "p-7" : "p-4"}`}>
-      <span className={`font-semibold leading-snug tracking-[-0.01em] ${large ? "text-[22px]" : "line-clamp-2 text-[15px]"}`}>{item.alt}</span>
+    <div className={`flex h-full w-full flex-col bg-[var(--p-raised)] text-left ${large ? "p-7" : "p-4"}`} style={look}>
+      <span className={`font-semibold leading-snug tracking-[-0.01em] ${large ? "" : "line-clamp-2"}`} style={{ fontSize: px(large ? 22 : 15) }}>
+        {item.alt}
+      </span>
       {front?.kind === "rich" ? (
-        <RichText source={front.rich} className={`mt-2 leading-[1.5] text-[var(--p-slate)] ${large ? "text-[15px]" : "line-clamp-4 text-[12px]"}`} />
+        <RichText source={front.rich} className={`mt-2 leading-[1.5] text-[var(--p-slate)] ${large ? "" : "line-clamp-4"}`} style={{ fontSize: px(large ? 15 : 12) }} />
       ) : (
         item.text && (
-          <span className={`mt-2 whitespace-pre-line leading-[1.5] text-[var(--p-slate)] ${large ? "text-[15px]" : "line-clamp-4 text-[12px]"}`}>{item.text}</span>
+          <span className={`mt-2 whitespace-pre-line leading-[1.5] text-[var(--p-slate)] ${large ? "" : "line-clamp-4"}`} style={{ fontSize: px(large ? 15 : 12) }}>
+            {item.text}
+          </span>
         )
       )}
       <QrMark className={`mt-auto shrink-0 text-[var(--p-slate)] ${large ? "h-6 w-6" : "h-4 w-4"}`} />
@@ -686,7 +697,7 @@ export function PlateVault({
               <p className="px-5 pt-10 text-[15px] text-[var(--p-slate)]">Nothing in the vault yet.</p>
             ) : (
               <>
-                {/* New drops lead, their items marked New; no titles or dates around them. */}
+                {/* New drops lead; no titles, dates or marks around them. */}
                 {fresh.map((d) => (
                   <section key={d.id} aria-label={`New: ${dropTitle(d)}`} className="mb-[2px]">
                     <VaultGrid entries={indexed.filter((e) => e.item.dropId === d.id)} logo={logo} onOpen={onOpen} fresh />
@@ -910,7 +921,8 @@ function VaultItem({
   style?: CSSProperties;
 }) {
   const style = sizing ?? { aspectRatio: plateAspect(item) };
-  const mark = fresh && <NewMark className="pointer-events-none absolute right-2 top-2 z-10 shadow-[0_1px_4px_rgba(0,0,0,0.25)]" />;
+  // No New mark on the items themselves: the drop they came in is marked instead.
+  const mark = null;
   if (galleryKind(item) === "audio") {
     // Plays in its card; it doesn't open the viewer.
     return (

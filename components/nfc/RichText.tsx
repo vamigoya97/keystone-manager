@@ -6,8 +6,8 @@ import { parseRich, type RichNode } from "@/lib/richText";
  * lib/richText): bold, italic, line breaks and http(s)/mailto links. Links
  * open in a new tab and don't turn the card over.
  */
-export default function RichText({ source, className = "" }: { source: string; className?: string }) {
-  return <span className={className}>{render(parseRich(source))}</span>;
+export default function RichText({ source, className = "", style }: { source: string; className?: string; style?: React.CSSProperties }) {
+  return <span className={className} style={style}>{render(parseRich(source))}</span>;
 }
 
 function render(nodes: RichNode[]): ReactNode[] {

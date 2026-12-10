@@ -50,3 +50,11 @@ test("members see titles, never file names", async () => {
   assert.equal(canBeWide(item("p.jpg", { width: 3, height: 4 })), true);
   assert.equal(canBeWide(item("q", { kind: "qr" })), false);
 });
+
+test("QR card look: sizes clamp, colors must be #RRGGBB, standard is nothing", async () => {
+  const { cleanQrCard } = await import("../lib/gallery");
+  assert.deepEqual(cleanQrCard({ textSize: 150, background: "#1f3a5f" }), { textSize: 150, background: "#1F3A5F" });
+  assert.deepEqual(cleanQrCard({ textSize: 999 }), { textSize: 200 });
+  assert.equal(cleanQrCard({ textSize: 100, background: "red" }), undefined);
+  assert.equal(cleanQrCard(null), undefined);
+});

@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
-import { QR_LIMITS, canBeWide, cleanTitle, cleanQrFront, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
+import { QR_LIMITS, canBeWide, cleanTitle, cleanQrCard, cleanQrFront, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
 import type { GalleryItem } from "@/lib/keystones";
 import { gatewayUrl } from "@/lib/pinata/upload";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
@@ -35,6 +35,7 @@ export async function POST(req: Request, { params }: Ctx) {
       label?: unknown;
       text?: unknown;
       front?: unknown;
+      qrCard?: unknown;
       target?: string;
       items?: UploadedItem[];
     };
@@ -46,7 +47,18 @@ export async function POST(req: Request, { params }: Ctx) {
       const text = cleanQrText(body.text);
       const front = cleanQrFront(body.front);
       if (front && "error" in front) return Response.json(front, { status: 400 });
-      const item: GalleryItem = { kind: "qr", src: `qr:${randomBytes(6).toString("hex")}`, url, alt: label, width: 1, height: 1, ...(text ? { text } : {}), ...(front ? { front } : {}) };
+      const qrCard = cleanQrCard(body.qrCard);
+      const item: GalleryItem = {
+        kind: "qr",
+        src: `qr:${randomBytes(6).toString("hex")}`,
+        url,
+        alt: label,
+        width: 1,
+        height: 1,
+        ...(text ? { text } : {}),
+        ...(front ? { front } : {}),
+        ...(qrCard ? { qrCard } : {}),
+      };
       const exp = await updateKeystone(slug, (e) => {
         e.gallery = [...e.gallery.filter(real), item];
       });
@@ -127,13 +139,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const slug = await canonicalSlug((await params).slug);
     await requireKeystoneOperator(req, slug);
-    const body = (await req.json().catch(() => ({}))) as { src?: string; wide?: unknown; text?: unknown; label?: unknown; front?: unknown; url?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { src?: string; wide?: unknown; text?: unknown; label?: unknown; front?: unknown; url?: unknown; qrCard?: unknown };
     const item = (await getKeystone(slug))?.gallery.find((g) => g.src === body.src);
     if (!item) return Response.json({ error: "Item not found" }, { status: 404 });
     if (body.wide !== undefined && typeof body.wide !== "boolean") return Response.json({ error: "wide must be true or false" }, { status: 400 });
     if (body.wide && !canBeWide(item)) return Response.json({ error: "QR cards can't be full width" }, { status: 400 });
     const isQr = item.kind === "qr";
-    if ((body.text !== undefined || body.label !== undefined || body.front !== undefined || body.url !== undefined) && !isQr) return Response.json({ error: "Only QR codes have card text" }, { status: 400 });
+    if ((body.text !== undefined || body.label !== undefined || body.front !== undefined || body.url !== undefined || body.qrCard !== undefined) && !isQr) return Response.json({ error: "Only QR codes have card text" }, { status: 400 });
     // A QR card's link can change after it's made: the code is drawn from it each time.
     const url = body.url === undefined ? undefined : cleanQrUrl(body.url);
     if (body.url !== undefined && !url) return Response.json({ error: `Enter a full http(s) link, up to ${QR_LIMITS.url} characters` }, { status: 400 });
@@ -157,6 +169,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
         else delete g.front;
       }
       if (isQr && url) g.url = url;
+      if (isQr && body.qrCard !== undefined) {
+        const qrCard = cleanQrCard(body.qrCard);
+        if (qrCard) g.qrCard = qrCard;
+        else delete g.qrCard;
+      }
       if (isQr && typeof body.label === "string") {
         g.alt = body.label.trim().slice(0, QR_LIMITS.label) || g.alt;
       }

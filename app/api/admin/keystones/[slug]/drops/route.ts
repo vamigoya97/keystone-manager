@@ -1,14 +1,14 @@
 import { randomBytes } from "crypto";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
 import { DROP_LIMITS, ORIGINAL_TITLE, cleanDropText } from "@/lib/drops";
-import { QR_LIMITS, cleanQrFront, cleanQrText, cleanQrUrl, privateGalleryItem, type UploadedItem } from "@/lib/gallery";
+import { QR_LIMITS, cleanQrCard, cleanQrFront, cleanQrText, cleanQrUrl, privateGalleryItem, type UploadedItem } from "@/lib/gallery";
 import { ORIGINAL_DROP, type Drop, type GalleryItem, type Keystone } from "@/lib/keystones";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
 import { sanitizeMedia } from "@/lib/theme";
 import { canonicalSlug, getKeystone, updateKeystone } from "@/lib/store";
 
 type Ctx = { params: Promise<{ slug: string }> };
-type QrInput = { url?: unknown; label?: unknown; text?: unknown; front?: unknown };
+type QrInput = { url?: unknown; label?: unknown; text?: unknown; front?: unknown; qrCard?: unknown };
 type Fail = { error: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -47,7 +47,18 @@ function qrItem(q: QrInput): GalleryItem | Fail {
   const text = cleanQrText(q.text);
   const front = cleanQrFront(q.front);
   if (front && "error" in front) return front;
-  return { kind: "qr", src: `qr:${randomBytes(6).toString("hex")}`, url, alt: label, width: 1, height: 1, ...(text ? { text } : {}), ...(front ? { front } : {}) };
+  const qrCard = cleanQrCard(q.qrCard);
+  return {
+    kind: "qr",
+    src: `qr:${randomBytes(6).toString("hex")}`,
+    url,
+    alt: label,
+    width: 1,
+    height: 1,
+    ...(text ? { text } : {}),
+    ...(front ? { front } : {}),
+    ...(qrCard ? { qrCard } : {}),
+  };
 }
 
 /** New vault items from uploaded files (`items`) and QR cards (`qrs`). */
