@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { slugify, type Keystone, type KeystoneTrait } from "@/lib/keystones";
+import { SLUG_RE, linkLock, type Keystone, type KeystoneTrait } from "@/lib/keystones";
 import { PASS_LIMITS, TRAIT_LIMITS } from "@/lib/passMetadata";
 import type { Detail } from "./AdminApp";
 import ContractSection, { ArtworkPanel } from "./ContractSection";
-import { PlusIcon, XIcon } from "lucide-react";
+import { LockIcon, PlusIcon, XIcon } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button, Field, Notice, Panel, useAdminApi } from "./ui";
 import { Input } from "@/components/ui/input";
@@ -16,11 +16,21 @@ import { Textarea } from "@/components/ui/textarea";
  * contract. The details are the contract's source: deploying and writing
  * metadata commit the saved name, symbol, description, traits and artwork.
  */
-export default function DetailsTab({ detail, onChange }: { detail: Detail; onChange: (next?: Partial<Detail>) => void }) {
+export default function DetailsTab({
+  detail,
+  onChange,
+  onSaveNew,
+}: {
+  detail: Detail;
+  onChange: (next?: Partial<Detail>) => void;
+  /** Set for a new keystone that isn't saved yet: Save details creates it. */
+  onSaveNew?: (form: Record<string, unknown> & { name: string }) => Promise<Keystone>;
+}) {
   const { keystone } = detail;
   const api = useAdminApi();
   const [form, setForm] = useState({
     name: keystone.name,
+    slug: keystone.slug,
     description: keystone.description,
     startDate: keystone.startDate ?? "",
     endDate: keystone.endDate ?? "",
@@ -32,23 +42,15 @@ export default function DetailsTab({ detail, onChange }: { detail: Detail; onCha
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The link follows the name; old links and programmed chips keep working via redirects.
-  const nextSlug = form.name.trim() !== keystone.name ? slugify(form.name) : "";
-  const linkHint =
-    nextSlug && nextSlug !== keystone.slug ? (
-      <>
-        Saving moves the link to <span className="font-mono">/x/{nextSlug}</span>. Old links and chips keep working.
-      </>
-    ) : (
-      <>
-        Link: <span className="font-mono">/x/{keystone.slug}</span>
-      </>
-    );
+  // The link is separate from the name, and permanent once chips, a contract or members depend on it.
+  const lock = onSaveNew ? null : linkLock(keystone, detail.members.length);
+  const slugValid = SLUG_RE.test(form.slug);
 
   // Fixed on chain once a contract is deployed from the console.
   const symbolLocked = !!keystone.token.deployTx;
   const unsaved =
     form.name !== keystone.name ||
+    form.slug !== keystone.slug ||
     form.description !== keystone.description ||
     form.symbol !== keystone.token.symbol ||
     form.startDate !== (keystone.startDate ?? "") ||
@@ -67,6 +69,18 @@ export default function DetailsTab({ detail, onChange }: { detail: Detail; onCha
     setError(null);
     try {
       if (form.endDate && !form.startDate) throw new Error("Add a start date before an end date");
+      if (!slugValid) throw new Error("Link: lowercase letters, numbers and dashes only");
+      if (
+        !onSaveNew &&
+        form.slug !== keystone.slug &&
+        !confirm(`Change the link to /x/${form.slug}? /x/${keystone.slug} stops working. The link becomes permanent once you make chip links or deploy a contract.`)
+      )
+        return;
+      if (onSaveNew) {
+        // The console switches to the saved keystone; this form goes with the draft.
+        await onSaveNew(form);
+        return;
+      }
       const exp = await api<Keystone>(`/api/admin/keystones/${keystone.slug}`, {
         method: "PATCH",
         json: form,
@@ -87,7 +101,7 @@ export default function DetailsTab({ detail, onChange }: { detail: Detail; onCha
           <Panel title="Details">
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                <Field label="Name" hint={linkHint}>
+                <Field label="Name" hint="Change it any time; the link stays the same.">
                   <Input value={form.name} maxLength={PASS_LIMITS.name} onChange={(e) => set("name", e.target.value)} />
                 </Field>
                 <Field label="Symbol" hint={symbolLocked ? "Fixed by the deployed contract" : undefined}>
@@ -100,6 +114,13 @@ export default function DetailsTab({ detail, onChange }: { detail: Detail; onCha
                   />
                 </Field>
               </div>
+              <LinkField
+                value={form.slug}
+                saved={onSaveNew ? null : keystone.slug}
+                lock={lock}
+                valid={slugValid}
+                onChange={(v) => set("slug", v)}
+              />
               <Field label="Description" hint={`${form.description.length}/${PASS_LIMITS.description}`}>
                 <Textarea
                   className="min-h-[96px] resize-y"
@@ -131,11 +152,19 @@ export default function DetailsTab({ detail, onChange }: { detail: Detail; onCha
             </div>
           </Panel>
         </form>
-        <ContractSection detail={detail} unsaved={unsaved} onChange={onChange} />
+        {onSaveNew ? (
+          <Panel title="Artwork and contract">
+            <p className="text-sm text-muted-foreground">
+              Save details first. Then you can add artwork, deploy a contract, and set up items, drops and the look.
+            </p>
+          </Panel>
+        ) : (
+          <ContractSection detail={detail} unsaved={unsaved} onChange={onChange} />
+        )}
       </div>
 
       <div className="lg:sticky lg:top-4 lg:self-start">
-        <ArtworkPanel
+        {!onSaveNew && <ArtworkPanel
           keystone={keystone}
           preview={{
             ...keystone,
@@ -146,9 +175,69 @@ export default function DetailsTab({ detail, onChange }: { detail: Detail; onCha
             token: { ...keystone.token, symbol: form.symbol },
           }}
           onChange={onChange}
-        />
+        />}
       </div>
     </div>
+  );
+}
+
+/**
+ * The members' link, /x/<slug>. Editable until it's locked; then read-only with the reason,
+ * since chips are programmed with it and the contract commits it on chain.
+ */
+function LinkField({
+  value,
+  saved,
+  lock,
+  valid,
+  onChange,
+}: {
+  value: string;
+  /** The saved link; null for a keystone that isn't saved yet. */
+  saved: string | null;
+  lock: string | null;
+  valid: boolean;
+  onChange: (v: string) => void;
+}) {
+  if (lock) {
+    return (
+      <div className="grid gap-1.5">
+        <span className="text-sm font-medium">Link</span>
+        <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 font-mono text-sm">
+          <LockIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          /x/{value}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Permanent. {lock} Chips are programmed with this link and the contract records it, so it can&apos;t change. The name can.
+        </p>
+      </div>
+    );
+  }
+  const changing = saved !== null && value !== saved;
+  return (
+    <Field
+      label="Link"
+      hint={
+        !valid ? (
+          <span className="text-destructive">Lowercase letters, numbers and dashes only.</span>
+        ) : changing ? (
+          <>Saving moves it from /x/{saved}, and the old link stops working.</>
+        ) : (
+          <>You can change it until you make chip links or deploy a contract. After that it&apos;s permanent.</>
+        )
+      }
+    >
+      <div className="flex items-center rounded-md border focus-within:ring-[3px] focus-within:ring-ring/50">
+        <span className="pl-3 font-mono text-sm text-muted-foreground">/x/</span>
+        <Input
+          className="border-0 pl-0.5 font-mono shadow-none focus-visible:ring-0"
+          value={value}
+          maxLength={40}
+          // Cleaned as typed; a trailing dash is allowed while typing and caught by the check.
+          onChange={(e) => onChange(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 40))}
+        />
+      </div>
+    </Field>
   );
 }
 

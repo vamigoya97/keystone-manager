@@ -52,6 +52,8 @@ export type Detail = {
 
 const TABS = ["Details", "Items", "Drops", "Customize", "Members"] as const;
 type Tab = (typeof TABS)[number];
+/** A new keystone has only Details until its first save. */
+const DRAFT_TABS = ["Details"] as const satisfies readonly Tab[];
 
 const OPERATOR_KEY = "operator.selected";
 
@@ -131,6 +133,8 @@ export function OperatorConsole({
   const [creating, setCreating] = useState(false);
   const [addingOperator, setAddingOperator] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** A new keystone that isn't saved yet: it only exists here until Save details. */
+  const [draft, setDraft] = useState<Keystone | null>(null);
   const loaded = useRef(false);
 
   const loadOverview = useCallback(async () => {
@@ -210,7 +214,30 @@ export function OperatorConsole({
   }
 
 
-  const current = operatorTokens.find((e) => e.slug === selected);
+  const current: AdminKeystone | undefined = draft
+    ? { ...draft, memberCount: 0, phase: null }
+    : operatorTokens.find((e) => e.slug === selected);
+  /** Leaving an unsaved new keystone asks first; returns whether to go on. */
+  const leaveDraft = () => {
+    if (!draft) return true;
+    if (!confirm(`Discard "${draft.name}"? It hasn't been saved.`)) return false;
+    setDraft(null);
+    return true;
+  };
+  const shown: Detail | null = draft
+    ? { keystone: draft, tokenStats: null, members: [], pass: { error: "Save details first" }, deployNetworks: [] }
+    : detail;
+  /** First Save details of a new keystone: create it, then save the rest of the form. */
+  const saveDraft = async (form: Record<string, unknown> & { name: string }) => {
+    if (!draft) throw new Error("Nothing to save");
+    const slug = typeof form.slug === "string" && form.slug ? form.slug : draft.slug;
+    await api("/api/admin/keystones", { method: "POST", json: { operatorId: draft.operatorId, name: form.name.trim() || draft.name, slug } });
+    const saved = await api<Keystone>(`/api/admin/keystones/${slug}`, { method: "PATCH", json: { ...form, slug } });
+    setDraft(null);
+    await loadOverview();
+    setSelected(saved.slug);
+    return saved;
+  };
   const setArchived = async (archived: boolean) => {
     if (!current) return;
     try {
@@ -265,10 +292,11 @@ export function OperatorConsole({
               operator={operator}
               keystones={operatorTokens}
               allKeystones={keystones}
-              selected={selected}
-              onOperator={setOperatorId}
-              onAddOperator={() => setAddingOperator(true)}
+              selected={draft ? null : selected}
+              onOperator={(id) => leaveDraft() && setOperatorId(id)}
+              onAddOperator={() => leaveDraft() && setAddingOperator(true)}
               onSelect={(slug) => {
+                if (!leaveDraft()) return;
                 setSelected(slug);
                 // Bring the keystone's setup into view once it has rendered.
                 requestAnimationFrame(() => {
@@ -276,7 +304,7 @@ export function OperatorConsole({
                   setupRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
                 });
               }}
-              onCreate={() => setCreating(true)}
+              onCreate={() => leaveDraft() && setCreating(true)}
             />
 
             {current && (
@@ -286,9 +314,21 @@ export function OperatorConsole({
                     <div className="text-sm text-muted-foreground">{operator.name}</div>
                     <div className="mt-1 flex items-center gap-2">
                       <h1 className="text-2xl font-semibold tracking-tight">{current.name}</h1>
-                      {current.archivedAt ? <Badge>Archived</Badge> : current.phase && <PhaseBadge phase={current.phase} />}
-                      <KeystoneActions keystone={current} onChanged={(keystone) => onChange({ keystone })} onDelete={() => setDeleting(true)} />
+                      {draft ? (
+                        <Badge tone="warn">Not saved</Badge>
+                      ) : current.archivedAt ? (
+                        <Badge>Archived</Badge>
+                      ) : (
+                        current.phase && <PhaseBadge phase={current.phase} />
+                      )}
+                      {!draft && <KeystoneActions keystone={current} onChanged={(keystone) => onChange({ keystone })} onDelete={() => setDeleting(true)} />}
                     </div>
+                    {draft ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Saved when you click Save details. Until then it&apos;s only in this window.{" "}
+                        <button onClick={leaveDraft} className="underline underline-offset-4 hover:text-foreground">Discard</button>
+                      </p>
+                    ) : (
                     <a
                       href={`/x/${current.slug}`}
                       target="_blank"
@@ -298,13 +338,16 @@ export function OperatorConsole({
                       /x/{current.slug}
                       <ExternalLinkIcon className="size-3" />
                     </a>
+                    )}
                   </div>
-                  <TabBar tabs={TABS} value={tab} onChange={setTab} />
+                  <TabBar tabs={draft ? DRAFT_TABS : TABS} value={draft ? "Details" : tab} onChange={setTab} />
                 </div>
 
-                {current.archivedAt && <ArchivedNotice keystone={current} onRestore={() => setArchived(false)} onDelete={() => setDeleting(true)} />}
+                {!draft && current.archivedAt && <ArchivedNotice keystone={current} onRestore={() => setArchived(false)} onDelete={() => setDeleting(true)} />}
 
-                {!detail ? (
+                {draft && shown ? (
+                  <DetailsTab key={`draft-${draft.slug}`} detail={shown} onChange={onChange} onSaveNew={saveDraft} />
+                ) : !detail ? (
                   <div className="flex h-64 items-center justify-center rounded-xl border text-muted-foreground"><GlowBars /></div>
                 ) : tab === "Drops" ? (
                   <DropsTab detail={detail} onChange={onChange} />
@@ -350,13 +393,30 @@ export function OperatorConsole({
       {creating && operator && (
         <NewKeystone
           operator={operator}
+          taken={(slug) => {
+            const holder = keystones.find((k) => k.slug === slug || k.chipScope === slug || k.previousSlugs?.includes(slug));
+            if (!holder) return null;
+            const used = (s: string) => keystones.some((k) => k.slug === s || k.chipScope === s || k.previousSlugs?.includes(s));
+            let n = 2;
+            while (used(`${slug.slice(0, 40 - `-${n}`.length)}-${n}`)) n++;
+            const free = `${slug.slice(0, 40 - `-${n}`.length)}-${n}`;
+            const how = holder.slug === slug ? "is the link of" : "is the old link of";
+            return `/x/${slug} ${how} “${holder.name}”${holder.slug === slug ? "" : " (old links and its chips still use it)"}. Try ${free}, or change the URL name.`;
+          }}
           onClose={() => setCreating(false)}
-          onCreated={(slug) => {
+          onCreated={({ name, slug }) => {
             setCreating(false);
-            loadOverview().then(() => {
-              setSelected(slug);
-              setTab("Details");
+            // Not saved yet: the same starting values the server gives a new keystone, kept here until Save details.
+            setDraft({
+              slug,
+              operatorId: operator.id,
+              name,
+              description: "",
+              palette: ["#C8FF2E", "#2EE6FF"],
+              token: { standard: "erc721", symbol: slug.replace(/-/g, "").slice(0, 8).toUpperCase(), minBalance: "1" },
+              gallery: [],
             });
+            setTab("Details");
           }}
         />
       )}
@@ -453,34 +513,27 @@ function NewOperator({ onClose, onCreated }: { onClose: () => void; onCreated: (
 
 function NewKeystone({
   operator,
+  taken,
   onClose,
   onCreated,
 }: {
   operator: Operator;
+  /** Why this URL name can't be used (another keystone's link, old link or chip link), or null when it's free. */
+  taken: (slug: string) => string | null;
   onClose: () => void;
-  onCreated: (slug: string) => void;
+  onCreated: (draft: { name: string; slug: string }) => void;
 }) {
-  const api = useAdminApi();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: React.FormEvent) {
+  // Nothing is saved here: the keystone opens as a draft and is created on its first Save details.
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await api("/api/admin/keystones", {
-        method: "POST",
-        json: { operatorId: operator.id, name, slug },
-      });
-      onCreated(slug);
-    } catch (err: any) {
-      setError(err.message);
-      setBusy(false);
-    }
+    const problem = taken(slug);
+    if (problem) return setError(problem);
+    onCreated({ name: name.trim(), slug });
   }
 
   return (
@@ -490,7 +543,7 @@ function NewKeystone({
           <DialogHeader>
             <DialogTitle>New keystone</DialogTitle>
             <DialogDescription>
-              Holders tap an item to claim it and unlock its vault. For <span className="text-foreground">{operator.name}</span>.
+              Holders tap an item to claim it and unlock its vault. For <span className="text-foreground">{operator.name}</span>. Nothing is saved until you click Save details.
             </DialogDescription>
           </DialogHeader>
           <Field label="Name">
@@ -504,7 +557,15 @@ function NewKeystone({
               placeholder="Night One"
             />
           </Field>
-          <Field label="URL name" hint={<>Members&apos; link: <span className="font-mono">/x/{slug || "…"}</span></>}>
+          <Field
+            label="URL name"
+            hint={
+              <>
+                Members&apos; link: <span className="font-mono">/x/{slug || "…"}</span>. It doesn&apos;t follow the name. You can change it until you make
+                chip links or deploy a contract; then it&apos;s permanent.
+              </>
+            }
+          >
             <Input
               className="font-mono"
               value={slug}
@@ -520,8 +581,8 @@ function NewKeystone({
             <Button type="button" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" busy={busy} disabled={!name || !slug}>
-              Create
+            <Button type="submit" variant="primary" disabled={!name.trim() || !slug}>
+              Continue
             </Button>
           </DialogFooter>
         </form>

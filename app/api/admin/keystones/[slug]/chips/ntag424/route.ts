@@ -1,7 +1,7 @@
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
 import { ntagConfigured, provisioningSheet } from "@/lib/ntag424";
 import { chipScopeOf } from "@/lib/keystones";
-import { canonicalSlug } from "@/lib/store";
+import { canonicalSlug, updateKeystone } from "@/lib/store";
 
 /**
  * GET /api/admin/keystones/:slug/chips/ntag424?baseUrl=https://…
@@ -21,6 +21,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       );
     }
 
+    // Chips will carry /x/<slug>: from now on the link can't change.
+    if (!exp.chipsIssuedAt) await updateKeystone(slug, (e) => { e.chipsIssuedAt ??= new Date().toISOString(); });
     const baseUrl = new URL(req.url).searchParams.get("baseUrl") || process.env.APP_URL || "";
     try {
       return Response.json(provisioningSheet(slug, baseUrl, { keyScope: chipScopeOf(exp), path: `/x/${slug}/tap` }));

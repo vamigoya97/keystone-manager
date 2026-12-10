@@ -1,12 +1,12 @@
 import { isAddress } from "viem";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
 import { tokenStats } from "@/lib/chain";
-import { DATE_RE } from "@/lib/keystones";
+import { DATE_RE, SLUG_RE, linkLock } from "@/lib/keystones";
 import { keystonePassContent } from "@/lib/passContent";
 import { PASS_LIMITS, cleanTraits } from "@/lib/passMetadata";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
 import { sanitizeTheme } from "@/lib/theme";
-import { canonicalSlug, deleteKeystone, getKeystone, getOperator, listMembers, renameKeystone, updateKeystone } from "@/lib/store";
+import { canonicalSlug, changeSlug, deleteKeystone, getKeystone, getOperator, listMembers, updateKeystone } from "@/lib/store";
 import { NETWORKS, deployableNetworks, isNetworkId, tokenNetwork, type NetworkId } from "@/lib/networks";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -40,9 +40,10 @@ export async function GET(req: Request, { params }: Ctx) {
 
 /**
  * PATCH → update details and/or token settings. Only whitelisted fields
- * are applied; gallery images go through ./images. A new name moves the
- * token to the matching slug (old links keep redirecting); the response
- * carries the current slug.
+ * are applied; gallery images go through ./images. The name never moves the
+ * link. `slug` changes the link while linkLock allows it (409 with the reason
+ * once chips, a contract or members depend on it); the response carries the
+ * current slug.
  */
 export async function PATCH(req: Request, { params }: Ctx) {
   try {
@@ -93,13 +94,21 @@ export async function PATCH(req: Request, { params }: Ctx) {
       }
     }
 
-    let renamed = false;
+    // A new link: checked before anything is saved, applied after the other fields.
+    let nextSlug: string | undefined;
+    if (body.slug !== undefined && body.slug !== slug) {
+      const want = String(body.slug).trim().toLowerCase();
+      if (!SLUG_RE.test(want)) return Response.json({ error: "Link: lowercase letters, numbers and dashes only" }, { status: 400 });
+      const current = await getKeystone(slug);
+      const lock = current && linkLock(current, (await listMembers(slug)).length);
+      if (lock) return Response.json({ error: `The link /x/${slug} is permanent. ${lock}` }, { status: 409 });
+      if (await getKeystone(want)) return Response.json({ error: `/x/${want} is taken: another keystone uses it as its link or old link` }, { status: 409 });
+      nextSlug = want;
+    }
+
     const updated = await updateKeystone(slug, (e) => {
       const name = str(body.name, PASS_LIMITS.name);
-      if (name && name !== e.name) {
-        e.name = name;
-        renamed = true;
-      }
+      if (name) e.name = name;
       if (body.description !== undefined) e.description = str(body.description, PASS_LIMITS.description) ?? "";
       // The symbol is fixed on chain once a contract is deployed from the console.
       if (body.symbol !== undefined && !e.token.deployTx) {
@@ -136,7 +145,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
         if (token.minBalance !== undefined) e.token.minBalance = String(token.minBalance);
       }
     });
-    return Response.json(renamed ? await renameKeystone(updated.slug) : updated);
+    if (!nextSlug) return Response.json(updated);
+    try {
+      return Response.json(await changeSlug(updated.slug, nextSlug));
+    } catch (err: any) {
+      if (err?.message?.includes("already exists")) {
+        return Response.json({ error: `Saved, but /x/${nextSlug} is taken: another keystone uses it` }, { status: 409 });
+      }
+      throw err;
+    }
   } catch (err) {
     return handleAuthError(err);
   }

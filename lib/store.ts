@@ -25,6 +25,7 @@ export async function getMemberKeystone(slug: string) {
   const exp = await getKeystone(slug);
   return exp && !exp.archivedAt ? exp : undefined;
 }
+export const changeSlug: Store["changeSlug"] = (slug, next) => store().changeSlug(slug, next);
 export const deleteKeystone: Store["deleteKeystone"] = (slug) => store().deleteKeystone(slug);
 
 export const listMembers: Store["listMembers"] = (slug) => store().listMembers(slug);

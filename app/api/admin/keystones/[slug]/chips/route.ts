@@ -1,5 +1,5 @@
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
-import { canonicalSlug } from "@/lib/store";
+import { canonicalSlug, updateKeystone } from "@/lib/store";
 import { chipUrl } from "@/lib/tap";
 
 /**
@@ -27,6 +27,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       return Response.json({ error: "Base URL is not valid" }, { status: 400 });
     }
 
+    // Chips will carry /x/<slug>: from now on the link can't change.
+    if (!exp.chipsIssuedAt) await updateKeystone(slug, (e) => { e.chipsIssuedAt ??= new Date().toISOString(); });
     const chips = Array.from({ length: count }, (_, i) => {
       const chipId = `${prefix}${String(start + i).padStart(4, "0")}`;
       return { chipId, url: chipUrl(exp, chipId, baseUrl) };

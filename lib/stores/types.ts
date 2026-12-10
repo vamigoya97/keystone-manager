@@ -30,6 +30,12 @@ export interface Store {
   /** Edit one keystone; `fn` changes it in place. No other edit to it runs at the same time. */
   updateKeystone(slug: string, fn: (exp: Keystone) => void): Promise<Keystone>;
   /**
+   * Give a keystone a new link (`next`) while nothing depends on the old one yet
+   * (the caller checks linkLock): the old slug is freed, not kept as a redirect.
+   * Item batches follow. Throws if `next` is taken. Returns the keystone.
+   */
+  changeSlug(slug: string, next: string): Promise<Keystone>;
+  /**
    * Remove a keystone for good: its record, its members, and its slug from every item batch.
    * Its slugs become free for a new keystone. Nothing on chain changes.
    */

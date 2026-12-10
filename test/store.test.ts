@@ -173,6 +173,22 @@ function suite(name: string, getStore: () => Promise<Store>, cleanup: () => Prom
       await assert.rejects(s.createKeystone(keystone("t-alpha")), /already exists/);
     });
 
+    test("changeSlug: moves the link, frees the old one (no redirect), batches follow, taken links refused", async () => {
+      await s.createKeystone(keystone("t-move"));
+      await s.createItemBatch({ id: "t-move-batch", operatorId: "t-op", name: "Pins", tokens: ["t-move"], chipSecurity: "static", createdAt: "2026-11-03T00:00:00.000Z" });
+      const moved = await s.changeSlug("t-move", "t-moved");
+      assert.equal(moved.slug, "t-moved");
+      assert.equal(moved.chipScope, undefined);
+      assert.deepEqual(moved.previousSlugs ?? [], []);
+      assert.equal(await s.getKeystone("t-move"), undefined);
+      assert.deepEqual((await s.getItemBatch("t-move-batch"))?.tokens, ["t-moved"]);
+      await assert.rejects(s.changeSlug("t-moved", "t-beta"), /already exists/);
+      // The freed link can be used by a new keystone.
+      await s.createKeystone(keystone("t-move"));
+      await s.deleteKeystone("t-move");
+      await s.deleteKeystone("t-moved");
+    });
+
     test("delete: record, members and item links go; slugs free up; archived flag round-trips", async () => {
       await s.createKeystone(keystone("t-doomed"));
       await s.upsertMember(member("t-doomed", 90));

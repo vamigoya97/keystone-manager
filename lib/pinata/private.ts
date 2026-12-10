@@ -32,7 +32,25 @@ function gateway(): string {
   return g.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
+/**
+ * A local database copied from the live one points at the same Pinata files, so on
+ * localhost deleting a file would also remove it from the live keystone. Skipped there.
+ */
+const localCopy = () => {
+  if (process.env.NODE_ENV === "production") return false;
+  try {
+    return ["localhost", "127.0.0.1", "::1"].includes(new URL(process.env.DATABASE_URL ?? "").hostname);
+  } catch {
+    return false;
+  }
+};
+
 export async function deletePrivate(id: string, cid?: string): Promise<void> {
+  if (localCopy()) {
+    console.log(`Local database: left private file ${id} on Pinata (the live keystone may use it).`);
+    if (cid) signed.delete(cid);
+    return;
+  }
   const res = await fetch(`${API}/files/private/${id}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${jwt()}` },

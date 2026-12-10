@@ -7,6 +7,7 @@ import ItemsPanel from "./ItemsPanel";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Field, Notice, Panel, useAdminApi, useCopy } from "./ui";
 import { Input } from "@/components/ui/input";
+import { LockIcon } from "lucide-react";
 
 /**
  * The physical items that open this keystone: the chip type, links or NTAG 424
@@ -92,6 +93,12 @@ function ChipLinks({ slug }: { slug: string }) {
       <p className="mb-4 text-sm text-muted-foreground">
         Generate the signed URL to write onto each item&apos;s NFC chip. Each chip can be claimed
         by one wallet.
+      </p>
+      <p className="mb-4 flex items-start gap-2 rounded-md border border-amber/40 px-3 py-2 text-xs text-amber">
+        <LockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span>
+          These chips open <span className="font-mono">/x/{slug}</span>. Making them locks this keystone&apos;s link for good: it can&apos;t be changed afterwards (the name still can).
+        </span>
       </p>
       <div className="grid gap-3 sm:grid-cols-[1fr_100px_100px_2fr_auto] sm:items-end">
         <Field label="ID prefix">
@@ -284,6 +291,12 @@ function Ntag424Sheet({ slug }: { slug: string }) {
         Every chip for this keystone is programmed identically: the same URL template, keys and settings.
         Send the sheet to your chip supplier, or program chips yourself with NXP TagXplorer and a USB reader.
         Each chip&apos;s UID becomes its ID in the members list.
+      </p>
+      <p className="mb-4 flex items-start gap-2 rounded-md border border-amber/40 px-3 py-2 text-xs text-amber">
+        <LockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span>
+          These chips open <span className="font-mono">/x/{slug}</span>. Making them locks this keystone&apos;s link for good: it can&apos;t be changed afterwards (the name still can).
+        </span>
       </p>
 
       {/* The hint sits under the whole row so the button lines up with the URL box, not the hint. */}

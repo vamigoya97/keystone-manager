@@ -74,14 +74,18 @@ stores with the same behavior (`lib/stores/types.ts`):
 
 Mints run under a short claim lock per item and per wallet, so a double tap or two phones can't both mint.
 
-A local Postgres needs no install:
+**localhost uses its own database.** `npm run dev` starts a local Postgres 17 (no install; localhost:5433, data in
+`data/postgres`) and then `next dev`. `.env.development.local` (git-ignored, read before `.env.local` in development
+only) points `DATABASE_URL` at it, so nothing done on localhost reaches the live database. Deploys never read it.
 
 ```bash
-npm run db:local          # Postgres 17 on localhost:5433, data in data/postgres (Ctrl+C stops it)
+npm run db:copy-live      # replace the local data with a copy of the live database (only reads the live one)
+npm run db:local          # run the local Postgres on its own (Ctrl+C stops it), e.g. for tests
 ```
 
-Then set `DATABASE_URL=postgres://keystone:keystone@localhost:5433/keystone` in `.env.local` and copy your JSON
-data in with `npm run db:import`.
+The copy shares the live keystones' Pinata files and contracts. On a local database, deleting a private vault file
+leaves it on Pinata (the live keystone may use it), but chain writes (mint, burn, metadata) are real. Delete
+`.env.development.local` to point localhost back at the live database.
 
 ### Design lab (development only)
 
@@ -117,6 +121,7 @@ popovers mount inside it, so member screens keep their own look.
 | `python3 scripts/generate-brand-assets.py [operator\|slug…]` | Rebuild keystone brand media in `brand-assets/` from each keystone's saved details |
 | `npx tsx scripts/apply-brand-assets.ts [operator\|slug…]` | Pin that media and apply it to the keystones |
 | `npm run db:local` | Run a local Postgres 17 (localhost:5433) for development and tests |
+| `npm run db:copy-live` | Replace the local database's data with a copy of the live one |
 | `npm run db:migrate` | Apply the migrations in `drizzle/` to `DATABASE_URL` |
 | `npm run db:import [-- file]` | Copy `data/store.json` (or `file`) into `DATABASE_URL`; safe to re-run, never deletes |
 | `npm run db:generate` | After changing `lib/db/schema.ts`: write a new migration into `drizzle/` |

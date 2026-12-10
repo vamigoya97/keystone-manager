@@ -166,7 +166,10 @@ export interface TokenConfig {
 }
 
 export interface Keystone {
-  /** URL name: /x/<slug>. Follows the token name; see renameKeystone in lib/store. */
+  /**
+   * URL name: /x/<slug>. Set when the keystone is created and independent of its name. It can
+   * be changed until it's locked (see linkLock): after that chips and the contract depend on it.
+   */
   slug: string;
   /** Slugs this token had before a rename. Old links redirect to the current slug. */
   previousSlugs?: string[];
@@ -219,6 +222,8 @@ export interface Keystone {
    * restored or deleted, and are hidden from members: their pages 404 and taps can't claim.
    */
   archivedAt?: string;
+  /** When chip links bound to its URL were first generated (Items tab). Locks the link. */
+  chipsIssuedAt?: string;
   /** Burns and the contract handover done while deleting it, so a retry picks up where it left off. */
   retired?: { burned: number; renounceTx?: string };
 }
@@ -359,6 +364,19 @@ export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 /** URL name derived from a token name ("ay.llu Live CDMX" → "ay-llu-live-cdmx"). */
 export function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Why a keystone's link (/x/<slug>) can no longer change, or null while it still can.
+ * Chips are programmed with the link and the contract commits it on chain, so once
+ * either exists (or anyone has claimed) moving it would break them.
+ */
+export function linkLock(exp: Pick<Keystone, "chipsIssuedAt" | "chipScope" | "previousSlugs" | "token">, memberCount = 0): string | null {
+  if (exp.chipsIssuedAt) return "Chip links were made with it.";
+  if (memberCount > 0) return "Members have claimed it with their chips.";
+  if (exp.token.deployTx) return "The deployed contract points to it.";
+  if (exp.chipScope || exp.previousSlugs?.length) return "Chips may use an earlier link of this keystone.";
+  return null;
 }
 
 /** Scope a token's chips are signed and keyed with; stays fixed across renames. */

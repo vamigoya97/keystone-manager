@@ -157,6 +157,20 @@ export function updateKeystone(
   });
 }
 
+export function changeSlug(slug: string, next: string): Promise<Keystone> {
+  return mutate((d) => {
+    const exp = findKeystone(d, slug);
+    if (!exp) throw new Error("Keystone not found");
+    if (next === exp.slug) return exp;
+    if (slugTaken(d, next, exp)) throw new Error(`"${next}" already exists`);
+    const old = exp.slug;
+    exp.slug = next;
+    for (const m of d.members) if (m.slug === old) m.slug = next;
+    for (const b of d.itemBatches) b.tokens = b.tokens.map((t) => (t === old ? next : t));
+    return exp;
+  });
+}
+
 export function deleteKeystone(slug: string): Promise<void> {
   return mutate((d) => {
     const exp = findKeystone(d, slug);
@@ -301,6 +315,7 @@ export const jsonStore: Store = {
   createKeystone,
   renameKeystone,
   updateKeystone,
+  changeSlug,
   deleteKeystone,
   listMembers,
   findMember,

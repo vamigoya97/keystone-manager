@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     return Response.json(exp, { status: 201 });
   } catch (err: any) {
     if (err?.message?.includes("already exists")) {
-      return Response.json({ error: "That URL name is taken" }, { status: 409 });
+      return Response.json({ error: `That URL name is taken: another keystone uses it as its link or old link. Change the URL name.` }, { status: 409 });
     }
     return handleAuthError(err);
   }
