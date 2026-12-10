@@ -46,11 +46,115 @@ export async function measure(file: File): Promise<Measured> {
   }
 }
 
+/** POST a form with upload progress (fetch can't report it). Rejects only when the request never completes. */
+function postWithProgress(url: string, body: FormData, onProgress: (fraction: number) => void): Promise<{ status: number; data: any }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      let data: any = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {}
+      resolve({ status: xhr.status, data });
+    };
+    xhr.onerror = () => reject(new Error("The connection dropped"));
+    xhr.ontimeout = () => reject(new Error("The upload timed out"));
+    xhr.send(body);
+  });
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Can't be fixed by trying again (bad type, too big, too long, no access). */
+class FinalError extends Error {}
+
 /**
- * Uploads each file straight to Pinata via a signed URL (Vercel caps a
- * Function's request body at 4.5 MB, far under what photos, clips, audio
- * notes and looping artwork allow). Returns what the save calls take as `items`.
+ * One file straight to Pinata via a signed URL (Vercel caps a Function's
+ * request body at 4.5 MB, far under what photos, clips and audio notes
+ * allow). Dropped connections, rate limits and server errors are retried
+ * with a fresh URL, up to three tries.
  */
+async function uploadOne(
+  authedFetch: ReturnType<typeof useAuthedFetch>,
+  slug: string,
+  file: File,
+  size: Measured | undefined,
+  target: "gallery" | "token",
+  onProgress: (fraction: number) => void
+): Promise<UploadedItem> {
+  const TRIES = 3;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const signRes = await authedFetch(`/api/admin/keystones/${slug}/images/sign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, type: file.type, size: file.size, duration: size?.duration, target }),
+      });
+      const signData = await signRes.json().catch(() => ({}));
+      if (signRes.status >= 400 && signRes.status < 500) throw new FinalError(signData.error || "Upload refused");
+      if (!signRes.ok) throw new Error(signData.error || "Couldn't start the upload");
+
+      const form = new FormData();
+      form.append("file", file);
+      form.append("network", signData.network);
+      onProgress(0);
+      const up = await postWithProgress(signData.url, form, onProgress);
+      if (up.status >= 200 && up.status < 300 && up.data?.data?.cid) {
+        return { cid: up.data.data.cid, id: up.data.data.id, type: file.type, name: file.name, width: size?.width, height: size?.height, duration: size?.duration };
+      }
+      const reason = up.data?.error?.message || up.data?.error || up.data?.message;
+      if (up.status >= 400 && up.status < 500 && up.status !== 408 && up.status !== 429) throw new FinalError(typeof reason === "string" ? reason : `Storage refused the file (${up.status})`);
+      throw new Error(up.status === 429 ? "Storage is busy" : `Storage error (${up.status || "no response"})`);
+    } catch (e) {
+      if (e instanceof FinalError || attempt >= TRIES) {
+        const msg = e instanceof Error ? e.message : "Upload failed";
+        throw new Error(/failed to fetch|load failed|networkerror/i.test(msg) ? "The connection dropped" : msg);
+      }
+      await sleep(1000 * 2 ** (attempt - 1));
+    }
+  }
+}
+
+/** Where one file of an upload stands, for the console's status list. */
+export type UploadStatus =
+  | { state: "waiting" }
+  | { state: "uploading"; progress: number }
+  | { state: "uploaded" }
+  | { state: "failed"; error: string };
+
+/**
+ * Uploads files two at a time (all at once can swamp a connection), reporting
+ * each one's progress. A failed file doesn't stop the rest: its slot in the
+ * result is null and its status says why.
+ */
+export async function uploadEach(
+  authedFetch: ReturnType<typeof useAuthedFetch>,
+  slug: string,
+  files: File[],
+  target: "gallery" | "token",
+  sizes: Measured[],
+  onStatus: (index: number, status: UploadStatus) => void
+): Promise<(UploadedItem | null)[]> {
+  const results: (UploadedItem | null)[] = files.map(() => null);
+  let next = 0;
+  async function worker() {
+    while (next < files.length) {
+      const i = next++;
+      try {
+        results[i] = await uploadOne(authedFetch, slug, files[i], sizes[i], target, (p) => onStatus(i, { state: "uploading", progress: p }));
+        onStatus(i, { state: "uploaded" });
+      } catch (e) {
+        onStatus(i, { state: "failed", error: e instanceof Error ? e.message : "Upload failed" });
+      }
+    }
+  }
+  await Promise.all([worker(), worker()]);
+  return results;
+}
+
+/** Uploads every file (see uploadEach), or throws if any fails. Returns what the save calls take as `items`. */
 export async function uploadFiles(
   authedFetch: ReturnType<typeof useAuthedFetch>,
   slug: string,
@@ -59,26 +163,12 @@ export async function uploadFiles(
   sizes?: Measured[]
 ): Promise<UploadedItem[]> {
   const sz = sizes ?? (await Promise.all(files.map(measure)));
-  return Promise.all(
-    files.map(async (file, i) => {
-      const signRes = await authedFetch(`/api/admin/keystones/${slug}/images/sign`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filename: file.name, type: file.type, size: file.size, duration: sz[i]?.duration, target }),
-      });
-      const signData = await signRes.json().catch(() => ({}));
-      if (!signRes.ok) throw new Error(signData.error || "Upload failed");
-
-      const form = new FormData();
-      form.append("file", file);
-      form.append("network", signData.network);
-      const up = await fetch(signData.url, { method: "POST", body: form });
-      const upData = await up.json().catch(() => ({}));
-      if (!up.ok || !upData?.data?.cid) throw new Error("Upload failed");
-
-      return { cid: upData.data.cid, id: upData.data.id, type: file.type, name: file.name, width: sz[i]?.width, height: sz[i]?.height, duration: sz[i]?.duration };
-    })
-  );
+  const errors: string[] = [];
+  const items = await uploadEach(authedFetch, slug, files, target, sz, (i, s) => {
+    if (s.state === "failed") errors.push(`${files[i].name}: ${s.error}`);
+  });
+  if (errors.length) throw new Error(errors.join(" · "));
+  return items as UploadedItem[];
 }
 
 /** Uploads files (see uploadFiles), then saves them to the vault or as token artwork. */
@@ -352,7 +442,8 @@ export default function DropsTab({
           </p>
         )}
         <PhonePreview>
-          <div className="h-full overflow-y-auto">
+          {/* Hidden (scroll kept) while the viewer is open: under the scaled phone, Chrome can let a playing clip show the vault through it. */}
+          <div className={`h-full overflow-y-auto ${open !== null && previewItems[open] ? "invisible" : ""}`}>
             {view === "drops" ? (
               <PlateDrops
                 keystone={keystone}

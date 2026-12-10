@@ -2,7 +2,7 @@
 
 import GlowBars from "@/components/GlowBars";
 import { useRef, useState } from "react";
-import { PlusIcon, QrCodeIcon, SendIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { CheckIcon, PlusIcon, QrCodeIcon, SendIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
 import { DROP_LIMITS, dropIsOut, formatDropTime, itemDrop } from "@/lib/drops";
 import { GALLERY_LIMITS, QR_LIMITS, cleanQrUrl } from "@/lib/gallery";
 import type { Drop, Keystone, Member, ThemeMedia } from "@/lib/keystones";
@@ -10,10 +10,41 @@ import { useAuthedFetch } from "@/lib/useAccess";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ACCEPT, measure, rejection, uploadFiles } from "./DropsTab";
+import { ACCEPT, measure, rejection, uploadEach, type Measured, type UploadStatus } from "./DropsTab";
 import MediaPicker from "./MediaPicker";
 import QrFrontFields, { qrFrontDraft, qrFrontPayload, qrFrontProblem, type QrFrontDraft } from "./QrFrontFields";
 import { Badge, Button, Field, Notice, Panel, shortAddr, useAdminApi } from "./ui";
+
+/** One file in the drop's upload list: what it is and where it stands. */
+type UploadRow = {
+  id: number;
+  file: File;
+  size: Measured;
+  status: UploadStatus | { state: "saving" } | { state: "done" } | { state: "rejected"; error: string };
+};
+
+let uploadIds = 0;
+
+const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** The status line under a file in the upload list. */
+function uploadLabel(s: UploadRow["status"]): { text: string; tone: string } {
+  switch (s.state) {
+    case "waiting":
+      return { text: "Waiting…", tone: "text-muted-foreground" };
+    case "uploading":
+      return { text: `Uploading · ${Math.round(s.progress * 100)}%`, tone: "text-muted-foreground" };
+    case "uploaded":
+    case "saving":
+      return { text: "Uploaded, adding to the drop…", tone: "text-muted-foreground" };
+    case "done":
+      return { text: "Added to this drop", tone: "text-emerald" };
+    case "failed":
+      return { text: `Didn't upload: ${s.error}`, tone: "text-rose" };
+    case "rejected":
+      return { text: s.error, tone: "text-rose" };
+  }
+}
 
 /** `datetime-local` value for a time, in this browser's zone. */
 function localInput(t: number) {
@@ -159,6 +190,8 @@ export function DropEditor({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [uploads, setUploads] = useState<UploadRow[]>([]);
+  const setStatus = (id: number, status: UploadRow["status"]) => setUploads((rows) => rows.map((r) => (r.id === id ? { ...r, status } : r)));
 
   const items = keystone.gallery.filter((g) => itemDrop(g) === drop.id);
   const active = members.filter((m) => !m.revoked);
@@ -204,19 +237,68 @@ export function DropEditor({
 
   const patch = (json: object) => api<Keystone>(path, { method: "PATCH", json: { id: drop.id, ...json } });
 
-  /** Files are uploaded and added to the drop straight away (checked first, so the design lab uploads nothing). */
+  /**
+   * Files are uploaded and added to the drop straight away, each with its own
+   * status. Files that can't go in (wrong type, too big, too long) are listed
+   * with the reason and the rest still upload; failed ones can be retried.
+   */
   async function addFiles(list: FileList | File[]) {
     const files = Array.from(list);
-    if (!files.length) return;
+    if (!files.length || busy) return;
     const sizes = await Promise.all(files.map(measure));
-    const problems = files.map((f, i) => rejection(f, sizes[i])).filter(Boolean);
-    if (problems.length) return setError(problems.join(" · "));
-    run(`Uploading ${files.length} file${files.length === 1 ? "" : "s"}…`, async () => {
-      await patch({ check: true });
-      const uploaded = await uploadFiles(authedFetch, keystone.slug, files, "gallery", sizes);
-      onSaved(await patch({ items: uploaded }));
+    const rows: UploadRow[] = files.map((file, i) => {
+      const why = rejection(file, sizes[i]);
+      return { id: ++uploadIds, file, size: sizes[i], status: why ? { state: "rejected", error: why } : { state: "waiting" } };
+    });
+    // Finished rows from earlier batches make way for this one.
+    setUploads((prev) => [...prev.filter((r) => r.status.state !== "done"), ...rows]);
+    upload(rows.filter((r) => r.status.state === "waiting"));
+  }
+
+  function upload(rows: UploadRow[]) {
+    if (!rows.length) return;
+    run(`Uploading ${rows.length} file${rows.length === 1 ? "" : "s"}…`, async () => {
+      try {
+        await patch({ check: true });
+      } catch (e) {
+        const error = e instanceof Error ? e.message : "This drop can't take files right now";
+        rows.forEach((r) => setStatus(r.id, { state: "failed", error }));
+        throw e;
+      }
+      const results = await uploadEach(
+        authedFetch,
+        keystone.slug,
+        rows.map((r) => r.file),
+        "gallery",
+        rows.map((r) => r.size),
+        (i, status) => setStatus(rows[i].id, status)
+      );
+      const ok = rows.filter((_, i) => results[i]);
+      const failed = rows.length - ok.length;
+      if (ok.length) {
+        ok.forEach((r) => setStatus(r.id, { state: "saving" }));
+        try {
+          onSaved(await patch({ items: results.filter(Boolean) }));
+        } catch (e) {
+          const error = e instanceof Error ? e.message : "Couldn't add it to the drop";
+          ok.forEach((r) => setStatus(r.id, { state: "failed", error }));
+          throw e;
+        }
+        ok.forEach((r) => setStatus(r.id, { state: "done" }));
+      }
+      if (failed) throw new Error(`${failed} of ${rows.length} file${rows.length === 1 ? "" : "s"} didn't upload. Retry them below.`);
+      return `${ok.length} file${ok.length === 1 ? "" : "s"} added`;
     });
   }
+
+  function retry(rows: UploadRow[]) {
+    const again = rows.map((r) => ({ ...r, status: { state: "waiting" } as const }));
+    setUploads((prev) => prev.map((r) => again.find((a) => a.id === r.id) ?? r));
+    upload(again);
+  }
+
+  const failedUploads = uploads.filter((r) => r.status.state === "failed");
+  const uploadsSettled = uploads.every((r) => ["done", "failed", "rejected"].includes(r.status.state));
 
   function addQr() {
     if (!qr) return;
@@ -345,6 +427,59 @@ export function DropEditor({
               {GALLERY_LIMITS.audio.seconds / 60} min · stored privately
             </p>
           </div>
+
+          {uploads.length > 0 && (
+            <div className="mt-2 rounded-lg border">
+              <ul className="divide-y" aria-label="Uploads">
+                {uploads.map((r) => {
+                  const { text, tone } = uploadLabel(r.status);
+                  const progress = r.status.state === "uploading" ? r.status.progress : null;
+                  return (
+                    <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+                      <span className="flex size-4 shrink-0 items-center justify-center">
+                        {r.status.state === "done" ? (
+                          <CheckIcon className="size-4 text-emerald" />
+                        ) : r.status.state === "failed" || r.status.state === "rejected" ? (
+                          <XIcon className="size-4 text-rose" />
+                        ) : (
+                          <GlowBars size="sm" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2 text-sm">
+                          <span className="truncate">{r.file.name}</span>
+                          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{fileSize(r.file.size)}</span>
+                        </div>
+                        {progress !== null && (
+                          <div className="mt-1 h-1 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`Uploading ${r.file.name}`}>
+                            <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
+                          </div>
+                        )}
+                        <p className={`mt-0.5 text-xs ${tone}`} aria-live="polite">{text}</p>
+                      </div>
+                      {r.status.state === "failed" && (
+                        <Button className="h-7 px-2.5" disabled={!!busy} onClick={() => retry([r])}>
+                          Retry
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {uploadsSettled && (
+                <div className="flex justify-end gap-2 border-t px-3 py-2">
+                  {failedUploads.length > 1 && (
+                    <Button className="h-7 px-2.5" disabled={!!busy} onClick={() => retry(failedUploads)}>
+                      Retry all {failedUploads.length}
+                    </Button>
+                  )}
+                  <Button className="h-7 px-2.5" disabled={!!busy} onClick={() => setUploads([])}>
+                    Clear list
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="mt-2">
             {qr ? (

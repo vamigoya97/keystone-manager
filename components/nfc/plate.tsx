@@ -1040,7 +1040,7 @@ export function PlateViewer({
 function Slide({ item, index, active, logo }: { item: GalleryItem; index: number; active: boolean; logo?: string }) {
   const kind = galleryKind(item);
   if (kind === "video") {
-    return <video data-slide={index} src={item.src} controls playsInline preload={active ? "auto" : "metadata"} className="max-h-full w-full" />;
+    return <video data-slide={index} src={item.src} controls playsInline preload={active ? "auto" : "metadata"} className="h-full w-full bg-black object-contain" />;
   }
   if (kind === "audio") {
     return (
