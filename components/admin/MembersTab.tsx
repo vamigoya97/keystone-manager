@@ -22,6 +22,11 @@ export default function MembersTab({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  /** Revoked members whose burn failed this session: their row offers Retry burn. */
+  const [unburned, setUnburned] = useState<Set<string>>(new Set());
+  /** Revoking burns the keystone when the contract was deployed from the console (its owner is the operator wallet). */
+  const burns = !!keystone.token.address && keystone.token.standard === "erc721" && !!keystone.token.deployTx;
 
   const active = members.filter((m) => !m.revoked).length;
   const explorer = detail.tokenStats?.explorerUrl.replace(/\/address\/.*$/, "");
@@ -44,13 +49,30 @@ export default function MembersTab({
       !confirm(`Release chip ${m.chipId}? The record is deleted and the chip can be claimed by a new wallet. Their keystone isn't burned.`)
     )
       return;
+    if (
+      action === "revoke" &&
+      burns &&
+      !m.revoked &&
+      !confirm(`Revoke ${shortAddr(m.address)}? Their vault access ends and their keystone is burned on chain (the operator wallet pays gas). Restoring lets them tap their item to secure a new one.`)
+    )
+      return;
     setBusy(m.address + action);
     setError(null);
+    setNote(null);
     try {
-      const { members } = await api<{ members: Member[] }>(
+      const { members, burned, burnError } = await api<{ members: Member[]; burned?: string[]; burnError?: string }>(
         `/api/admin/keystones/${keystone.slug}/members`,
         { method: "PATCH", json: { address: m.address, action } }
       );
+      setUnburned((s) => {
+        const next = new Set(s);
+        if (burnError) next.add(m.address);
+        else next.delete(m.address);
+        return next;
+      });
+      if (burnError) setError(burnError);
+      else if (burned)
+        setNote(burned.length ? `Revoked ${shortAddr(m.address)} and burned their keystone.` : `Revoked ${shortAddr(m.address)}. Their wallet holds no keystone to burn.`);
       onChange({ members });
     } catch (e: any) {
       setError(e.message);
@@ -67,6 +89,7 @@ export default function MembersTab({
       </div>
 
       {error && <Notice tone="bad">{error}</Notice>}
+      {note && <Notice>{note}</Notice>}
 
       <Panel
         title="Members"
@@ -120,13 +143,23 @@ export default function MembersTab({
                   <TableCell>{m.revoked ? <Badge tone="bad">Revoked</Badge> : <Badge tone="good">Active</Badge>}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
+                      {m.revoked && unburned.has(m.address) && (
+                        <Button variant="danger" busy={busy === m.address + "revoke"} onClick={() => act(m, "revoke")}>
+                          Retry burn
+                        </Button>
+                      )}
                       {m.revoked ? (
                         <Button busy={busy === m.address + "restore"} onClick={() => act(m, "restore")}>
                           Restore
                         </Button>
                       ) : (
-                        <Button variant="danger" busy={busy === m.address + "revoke"} onClick={() => act(m, "revoke")}>
-                          Revoke
+                        <Button
+                          variant="danger"
+                          busy={busy === m.address + "revoke"}
+                          onClick={() => act(m, "revoke")}
+                          title={burns ? "End vault access and burn their keystone" : "End vault access"}
+                        >
+                          {burns ? "Revoke & burn" : "Revoke"}
                         </Button>
                       )}
                       <Button busy={busy === m.address + "release"} onClick={() => act(m, "release")}>

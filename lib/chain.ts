@@ -293,3 +293,30 @@ export async function burnPass(signer: Signer, address: Address, tokenId: bigint
 export async function renouncePass(signer: Signer, address: Address) {
   return passWrite(signer, address, "renounceOwnership", []);
 }
+
+/** The KeystonePass token ids `holder` owns now (usually one), found by paging ownerOf. */
+export async function passTokensOf(network: NetworkId, address: Address, holder: Address) {
+  const publicClient = await reader(network);
+  const [balance, supply] = await Promise.all([
+    publicClient.readContract({ address, abi: erc721Abi, functionName: "balanceOf", args: [holder] }),
+    publicClient.readContract({ address, abi: passAbi, functionName: "totalSupply" }),
+  ]);
+  const want = Number(balance);
+  const ids: bigint[] = [];
+  const PAGE = 200;
+  let live = 0;
+  const total = Number(supply as bigint);
+  for (let start = 1; ids.length < want && live < total && start < 20_000; start += PAGE) {
+    const page = Array.from({ length: PAGE }, (_, i) => BigInt(start + i));
+    const owners = await publicClient.multicall({
+      contracts: page.map((id) => ({ address, abi: erc721Abi, functionName: "ownerOf" as const, args: [id] as const })),
+      allowFailure: true,
+    });
+    owners.forEach((o, i) => {
+      if (o.status !== "success") return;
+      live++;
+      if ((o.result as string).toLowerCase() === holder.toLowerCase()) ids.push(page[i]);
+    });
+  }
+  return ids;
+}
