@@ -22,11 +22,28 @@ export const GALLERY_TYPES: Record<"image" | "video" | "audio", string[]> = {
 
 export const QR_LIMITS = { url: 500, label: 80, text: 240 };
 
-/** Items an operator can stretch across both vault columns: landscape photos and clips, and audio notes. */
+/** A photo's, clip's or audio note's title, in characters. */
+export const TITLE_LIMIT = 60;
+
+/** Items an operator can stretch across both vault columns: every photo, clip and audio note (QR cards stay square). */
 export function canBeWide(item: Pick<GalleryItem, "kind" | "width" | "height">): boolean {
-  const kind = galleryKind(item);
-  if (kind === "audio") return true;
-  return (kind === "image" || kind === "video") && item.width > item.height;
+  return galleryKind(item) !== "qr";
+}
+
+/** A title from a request: trimmed, one line, at most TITLE_LIMIT characters; empty → undefined. */
+export function cleanTitle(value: unknown): string | undefined {
+  const v = typeof value === "string" ? value.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, TITLE_LIMIT) : "";
+  return v || undefined;
+}
+
+/** The name members see: a QR card's label, or the title an operator gave; empty when there's none (never the file name). */
+export function itemTitle(item: Pick<GalleryItem, "kind" | "alt" | "title">): string {
+  return galleryKind(item) === "qr" ? item.alt : item.title ?? "";
+}
+
+/** A gallery item as it's sent to members: the file name replaced by the title (or nothing). */
+export function memberItem(item: GalleryItem): GalleryItem {
+  return galleryKind(item) === "qr" ? item : { ...item, alt: item.title ?? "" };
 }
 
 /** QR card front text: trimmed, at most QR_LIMITS.text characters, no control characters except newlines. */

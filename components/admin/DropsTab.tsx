@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { GALLERY_LIMITS, GALLERY_TYPES, KIND_LABEL, QR_LIMITS, canBeWide, formatDuration, uploadKind, type UploadedItem } from "@/lib/gallery";
+import { GALLERY_LIMITS, GALLERY_TYPES, KIND_LABEL, QR_LIMITS, canBeWide, cleanQrUrl, formatDuration, uploadKind, type UploadedItem } from "@/lib/gallery";
 import { galleryKind, type GalleryItem, type Keystone, type MemberDrop } from "@/lib/keystones";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { PlateDrops, PlateVault, PlateViewer } from "@/components/nfc/plate";
@@ -256,11 +256,11 @@ export default function DropsTab({
     if (!orderDraft || orderDraft.dropId !== selected?.id) return savedItems;
     const fresh = new Map(savedItems.map((g) => [keyOf(g), g]));
     // Current data (signed URLs, card text) in the draft's order and widths.
-    const kept = orderDraft.items.filter((g) => fresh.has(keyOf(g))).map((g) => ({ ...fresh.get(keyOf(g))!, wide: g.wide, sameRow: g.sameRow }));
+    const kept = orderDraft.items.filter((g) => fresh.has(keyOf(g))).map((g) => ({ ...fresh.get(keyOf(g))!, wide: g.wide, sameRow: g.sameRow, title: g.title }));
     const known = new Set(kept.map(keyOf));
     return [...kept, ...savedItems.filter((g) => !known.has(keyOf(g)))];
   }, [orderDraft, savedItems, selected?.id]);
-  const layoutKey = (list: GalleryItem[]) => list.map((g) => `${keyOf(g)}:${g.wide ? 1 : 0}:${g.sameRow ? 1 : 0}`).join("|");
+  const layoutKey = (list: GalleryItem[]) => list.map((g) => `${keyOf(g)}:${g.wide ? 1 : 0}:${g.sameRow ? 1 : 0}:${g.title ?? ""}`).join("|");
   const orderDirty = !!orderDraft && orderDraft.dropId === selected?.id && layoutKey(items) !== layoutKey(savedItems);
   /** The whole vault with this drop's items in the order being edited (for the preview and the save). */
   const all = useMemo(() => {
@@ -289,8 +289,11 @@ export default function DropsTab({
     }
   }
 
-  /** Change a QR card's label and front, and save it. */
-  async function patchItem(src: string, change: { label?: string; text?: string; front?: object | null }) {
+  /** Open the QR editor for a card. */
+  const editQr = (item: GalleryItem) => setEditing({ src: keyOf(item), url: item.url ?? "", label: item.alt, front: qrFrontDraft(item) });
+
+  /** Change a QR card's link, label and front, and save it. */
+  async function patchItem(src: string, change: { label?: string; text?: string; front?: object | null; url?: string }) {
     setError(null);
     try {
       const exp = await api<Keystone>(`/api/admin/keystones/${keystone.slug}/images`, { method: "PATCH", json: { src, ...change } });
@@ -302,7 +305,7 @@ export default function DropsTab({
     }
   }
 
-  /** A new arrangement of the selected drop (order and widths), from the grid: kept as a draft until Save. */
+  /** A new arrangement of the selected drop (order, widths and titles), from the grid: kept as a draft until Save. */
   function arrange(nextDrop: GalleryItem[]) {
     if (!selected) return;
     setOrderDraft({ dropId: selected.id, items: nextDrop });
@@ -315,7 +318,13 @@ export default function DropsTab({
   async function saveOrder(): Promise<Keystone> {
     const exp = await api<Keystone>(`/api/admin/keystones/${keystone.slug}/images`, {
       method: "PUT",
-      json: { order: all.map(keyOf), wide: all.filter((g) => g.wide).map(keyOf), rows: all.filter((g) => g.sameRow).map(keyOf) },
+      json: {
+        order: all.map(keyOf),
+        wide: all.filter((g) => g.wide).map(keyOf),
+        rows: all.filter((g) => g.sameRow).map(keyOf),
+        // This drop's titles; an empty one clears it.
+        titles: Object.fromEntries(items.filter((g) => galleryKind(g) !== "qr").map((g) => [keyOf(g), g.title ?? ""])),
+      },
     });
     // Together, so the grid goes straight from the draft to the saved order.
     onChange({ keystone: exp });
@@ -326,7 +335,7 @@ export default function DropsTab({
   /** Leaving a drop with an unsaved order asks first; returns whether to go on. */
   function leaveOrder() {
     if (!orderDirty) return true;
-    if (!confirm("Discard the new order? It hasn't been saved.")) return false;
+    if (!confirm("Discard your gallery changes (order, titles, widths)? They haven't been saved.")) return false;
     setOrderDraft(null);
     return true;
   }
@@ -354,8 +363,8 @@ export default function DropsTab({
           </Button>
         )}
         {kind === "qr" && (
-          <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => setEditing({ src: keyOf(item), url: item.url ?? "", label: item.alt, front: qrFrontDraft(item) })}>
-            Edit front
+          <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => editQr(item)}>
+            Edit
           </Button>
         )}
         <Button className="h-7 bg-black/60 px-2.5 text-white" onClick={() => setOpen(Math.max(0, previewItems.findIndex((g) => keyOf(g) === keyOf(item))))}>
@@ -406,7 +415,7 @@ export default function DropsTab({
       </div>
       {orderDirty && (
         <Notice tone="warn">
-          New order not saved yet: Save the drop below to keep it.{" "}
+          Gallery changes not saved yet: Save the drop below to keep them.{" "}
           <button type="button" className="underline underline-offset-4" onClick={() => setOrderDraft(null)}>
             Discard
           </button>
@@ -415,7 +424,7 @@ export default function DropsTab({
       {items.length > 1 && (
         <p className="text-xs text-muted-foreground">
           {galleryView === "order"
-            ? "Members see items in this order, left to right and top to bottom; they pair up in rows. Changing the order resets any rows you set in Layout."
+            ? "Members see items in this order, left to right and top to bottom; they pair up in rows. Select an item to give it a title or make it full width. Members only see titles, never file names. Changing the order resets any rows you set in Layout."
             : "Rows as members see them: drag beside an item to put it in that row (up to three), or between rows for full width."}
         </p>
       )}
@@ -424,37 +433,49 @@ export default function DropsTab({
       {items.length === 0 ? (
         <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">Nothing in this drop yet. Upload items above.</p>
       ) : (
-        galleryView === "order" && items.length > 1 ? (
+        galleryView === "order" || items.length === 1 ? (
           <OrderGrid
             key={selected.id}
             items={items}
             onArrange={arrange}
             onPreview={(item) => setOpen(Math.max(0, previewItems.findIndex((g) => keyOf(g) === keyOf(item))))}
             onRemove={(item) => remove(keyOf(item))}
+            onEdit={editQr}
           />
         ) : (
           <ArrangeGrid key={selected.id} items={items} onArrange={arrange} controls={controls} />
         )
       )}
       {editing && (
-          <Panel title="QR card" className="border-dashed" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
+        // Brought into view when it opens (it sits under the grid).
+        <div key={editing.src} ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>
+          <Panel
+            title="Edit QR code" className="border-dashed" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
             <div className="space-y-3">
-              <Field label="Label">
-                <Input
-
-                  value={editing.label}
-                  maxLength={QR_LIMITS.label}
-                  onChange={(e) => setEditing((x) => x && { ...x, label: e.target.value })}
-                />
-              </Field>
+              <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
+                <Field label="QR link" hint="Changing it changes the code members scan">
+                  <Input
+                    type="url"
+                    inputMode="url"
+                    placeholder="https://"
+                    value={editing.url}
+                    maxLength={QR_LIMITS.url}
+                    onChange={(e) => setEditing((x) => x && { ...x, url: e.target.value })}
+                  />
+                </Field>
+                <Field label="Label">
+                  <Input value={editing.label} maxLength={QR_LIMITS.label} onChange={(e) => setEditing((x) => x && { ...x, label: e.target.value })} />
+                </Field>
+              </div>
               <QrFrontFields slug={keystone.slug} label={editing.label} url={editing.url} draft={editing.front} onChange={(front) => setEditing((x) => x && { ...x, front })} />
               <div className="flex justify-end">
                 <Button
                   variant="primary"
                   onClick={async () => {
+                    if (!cleanQrUrl(editing.url)) return setError("Enter a full link starting with https://");
                     const problem = qrFrontProblem(editing.front);
                     if (problem) return setError(problem);
-                    if (await patchItem(editing.src, { label: editing.label, ...qrFrontPayload(editing.front) })) setEditing(null);
+                    if (await patchItem(editing.src, { url: editing.url, label: editing.label, ...qrFrontPayload(editing.front) })) setEditing(null);
                   }}
                 >
                   Save card
@@ -462,6 +483,7 @@ export default function DropsTab({
               </div>
             </div>
           </Panel>
+        </div>
         )}
     </section>
   );

@@ -8,6 +8,7 @@ import {
 } from "@/lib/keystones";
 import { listKeystones } from "@/lib/store";
 import { resolveGallery } from "@/lib/pinata/private";
+import { memberItem } from "@/lib/gallery";
 import { consoleDrops } from "@/lib/drops";
 import LabView from "@/components/lab/LabView";
 import type { MemberKeystone } from "@/components/nfc/member";
@@ -59,7 +60,8 @@ export default async function LabPage({
   // kind it doesn't have yet so every tile shows.
   let gallery: GalleryItem[] = [];
   try {
-    gallery = await resolveGallery(current.gallery);
+    // As members get it: titles only, no file names.
+    gallery = await resolveGallery(current.gallery.map(memberItem));
   } catch {
     gallery = current.gallery.filter((g) => !g.private);
   }

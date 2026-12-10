@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownAZIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpDownIcon, ArrowUpZAIcon, EyeIcon, Trash2Icon } from "lucide-react";
-import { KIND_LABEL, formatDuration } from "@/lib/gallery";
+import { ArrowDownAZIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpDownIcon, ArrowUpZAIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { KIND_LABEL, TITLE_LIMIT, canBeWide, formatDuration } from "@/lib/gallery";
 import { galleryKind, type GalleryItem } from "@/lib/keystones";
 import { PLATE, PlateTile } from "@/components/nfc/plate";
-import { moveTo, reverseOrder, sortByName } from "./ArrangeGrid";
+import { moveTo, relayout, reverseOrder, sortByName } from "./ArrangeGrid";
 import { Button } from "./ui";
 
 const keyOf = (g: GalleryItem) => g.key ?? g.src;
@@ -20,17 +20,22 @@ const keyOf = (g: GalleryItem) => g.key ?? g.src;
  * - sort by name (IMG_2 before IMG_10) or reverse the lot
  *
  * Rows follow the order: items pair up, full-width ones keep their own row.
+ * A selected photo, clip or audio note also gets its title (what members see;
+ * never the file name) and Full width.
  */
 export default function OrderGrid({
   items,
   onArrange,
   onPreview,
   onRemove,
+  onEdit,
 }: {
   items: GalleryItem[];
   onArrange: (next: GalleryItem[]) => void;
   onPreview?: (item: GalleryItem) => void;
   onRemove?: (item: GalleryItem) => void;
+  /** Edit a QR card (link, label, front). */
+  onEdit?: (item: GalleryItem) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -83,6 +88,21 @@ export default function OrderGrid({
     onArrange(moveTo(items, chosen, Math.min(n - 1, rest)));
     setPosition("");
   }
+
+  /** Title for one item; empty clears it. */
+  function setTitle(key: string, title: string) {
+    onArrange(items.map((g) => (keyOf(g) === key ? { ...g, title: title.slice(0, TITLE_LIMIT) || undefined } : g)));
+  }
+
+  /** Full width on or off for the selected items that can be (not QR cards); rows follow. */
+  function setWide(on: boolean) {
+    const set = new Set(chosen);
+    onArrange(relayout(items.map((g) => (set.has(keyOf(g)) && canBeWide(g) ? { ...g, wide: on || undefined } : g))));
+  }
+
+  const one = chosen.length === 1 ? items[indexOf(chosen[0])] : undefined;
+  const widenable = chosen.map((k) => items[indexOf(k)]).filter(canBeWide);
+  const allWide = widenable.length > 0 && widenable.every((g) => g.wide);
 
   const end = () => {
     setDragging(null);
@@ -146,6 +166,45 @@ export default function OrderGrid({
         )}
       </div>
 
+      {/* The selection's details: title (one item) and full width. */}
+      {one && galleryKind(one) === "qr" && onEdit && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-2 py-1.5 text-xs">
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-medium">{one.alt}</span> <span className="text-muted-foreground">· {one.url}</span>
+          </span>
+          <Button className="h-7 px-2" onClick={() => onEdit(one)}>
+            <PencilIcon /> Edit QR code
+          </Button>
+        </div>
+      )}
+      {chosen.length > 0 && (one ? galleryKind(one) !== "qr" : widenable.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-2 py-1.5 text-xs">
+          {one && galleryKind(one) !== "qr" && (
+            <label className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="shrink-0 font-medium">Title</span>
+              <input
+                value={one.title ?? ""}
+                maxLength={TITLE_LIMIT}
+                onChange={(e) => setTitle(keyOf(one), e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                placeholder="None: members see no name"
+                className="h-7 min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 text-sm"
+              />
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {(one.title ?? "").length}/{TITLE_LIMIT}
+              </span>
+            </label>
+          )}
+          {widenable.length > 0 && (
+            <label className="flex shrink-0 cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={allWide} onChange={(e) => setWide(e.target.checked)} className="size-3.5 accent-current" />
+              <span className="font-medium">Full width</span>
+            </label>
+          )}
+          {one && <span className="w-full truncate text-muted-foreground" title={one.alt}>File: {one.alt}</span>}
+        </div>
+      )}
+
       <ol
         className="grid grid-cols-4 gap-2 sm:grid-cols-5"
         style={PLATE}
@@ -166,7 +225,7 @@ export default function OrderGrid({
               tabIndex={0}
               aria-selected={isSelected}
               aria-label={`${i + 1}. ${item.alt}`}
-              title={item.alt}
+              title={item.title ? `${item.title} (${item.alt})` : item.alt}
               onClick={(e) => select(key, e)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -207,13 +266,31 @@ export default function OrderGrid({
               <span className="pointer-events-none absolute left-1.5 top-1.5 z-10 min-w-5 rounded-full bg-black/70 px-1.5 text-center text-[11px] font-semibold tabular-nums leading-5 text-white">
                 {i + 1}
               </span>
-              <span className="pointer-events-none absolute bottom-1.5 right-1.5 z-10 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] text-white/85">
+              {kind !== "qr" && item.title && (
+                <span className="pointer-events-none absolute inset-x-0 bottom-0 z-10 truncate bg-gradient-to-t from-black/75 to-transparent px-1.5 pb-1 pt-4 text-[11px] font-medium text-white">
+                  {item.title}
+                </span>
+              )}
+              <span className={`pointer-events-none absolute right-1.5 z-10 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] text-white/85 empty:hidden ${kind !== "qr" && item.title ? "bottom-6" : "bottom-1.5"}`}>
                 {kind === "image" ? "" : KIND_LABEL[kind]}
                 {item.duration ? ` ${formatDuration(item.duration)}` : ""}
                 {item.wide ? `${kind === "image" ? "" : " · "}Full width` : ""}
               </span>
-              {(onPreview || onRemove) && !dragging && (
+              {(onPreview || onRemove || onEdit) && !dragging && (
                 <div className="absolute right-1 top-1 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  {onEdit && kind === "qr" && (
+                    <button
+                      type="button"
+                      className="grid size-6 place-items-center rounded-full bg-black/70 text-white hover:bg-black"
+                      aria-label={`Edit ${item.alt}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEdit(item);
+                      }}
+                    >
+                      <PencilIcon className="size-3.5" />
+                    </button>
+                  )}
                   {onPreview && (
                     <button
                       type="button"

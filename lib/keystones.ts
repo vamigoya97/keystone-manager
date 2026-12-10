@@ -77,8 +77,13 @@ export interface GalleryItem {
   pinataId?: string;
   /** API responses only: the stored `src`, since `src` there is a rotating signed URL. */
   key?: string;
-  /** Title or caption (the file name for uploads, the label for QR codes). */
+  /**
+   * The file name for uploads (console only: members never see it), the label
+   * for QR codes.
+   */
   alt: string;
+  /** Photos, clips and audio notes: a short title members see. Unset → no name shown. */
+  title?: string;
   /** Pixel size for photos and clips; audio and QR codes use 1×1. */
   width: number;
   height: number;

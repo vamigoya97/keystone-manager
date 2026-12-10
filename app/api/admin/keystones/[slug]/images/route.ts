@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
-import { QR_LIMITS, canBeWide, cleanQrFront, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
+import { QR_LIMITS, canBeWide, cleanTitle, cleanQrFront, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
 import type { GalleryItem } from "@/lib/keystones";
 import { gatewayUrl } from "@/lib/pinata/upload";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
@@ -127,13 +127,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const slug = await canonicalSlug((await params).slug);
     await requireKeystoneOperator(req, slug);
-    const body = (await req.json().catch(() => ({}))) as { src?: string; wide?: unknown; text?: unknown; label?: unknown; front?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { src?: string; wide?: unknown; text?: unknown; label?: unknown; front?: unknown; url?: unknown };
     const item = (await getKeystone(slug))?.gallery.find((g) => g.src === body.src);
     if (!item) return Response.json({ error: "Item not found" }, { status: 404 });
     if (body.wide !== undefined && typeof body.wide !== "boolean") return Response.json({ error: "wide must be true or false" }, { status: 400 });
-    if (body.wide && !canBeWide(item)) return Response.json({ error: "Only landscape photos and clips, and audio notes, can be full width" }, { status: 400 });
+    if (body.wide && !canBeWide(item)) return Response.json({ error: "QR cards can't be full width" }, { status: 400 });
     const isQr = item.kind === "qr";
-    if ((body.text !== undefined || body.label !== undefined || body.front !== undefined) && !isQr) return Response.json({ error: "Only QR codes have card text" }, { status: 400 });
+    if ((body.text !== undefined || body.label !== undefined || body.front !== undefined || body.url !== undefined) && !isQr) return Response.json({ error: "Only QR codes have card text" }, { status: 400 });
+    // A QR card's link can change after it's made: the code is drawn from it each time.
+    const url = body.url === undefined ? undefined : cleanQrUrl(body.url);
+    if (body.url !== undefined && !url) return Response.json({ error: `Enter a full http(s) link, up to ${QR_LIMITS.url} characters` }, { status: 400 });
     const front = cleanQrFront(body.front);
     if (front && "error" in front) return Response.json(front, { status: 400 });
 
@@ -153,6 +156,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
         if (front) g.front = front;
         else delete g.front;
       }
+      if (isQr && url) g.url = url;
       if (isQr && typeof body.label === "string") {
         g.alt = body.label.trim().slice(0, QR_LIMITS.label) || g.alt;
       }
@@ -164,7 +168,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 /**
- * PUT { order: src[], wide?: src[], rows?: src[] } → reorder the gallery. The
+ * PUT { order: src[], wide?: src[], rows?: src[], titles?: { [src]: title } } → reorder the gallery
+ * (and set titles: an empty one clears it). The
  * console's arranging also sends the layout: `wide` lists the full-width items
  * (ignored for items that can't be), `rows` the items that share a row with
  * the one before them; every other item starts a row.
@@ -173,10 +178,11 @@ export async function PUT(req: Request, { params }: Ctx) {
   try {
     const slug = await canonicalSlug((await params).slug);
     await requireKeystoneOperator(req, slug);
-    const { order, wide, rows } = (await req.json()) as { order?: string[]; wide?: string[]; rows?: string[] };
+    const { order, wide, rows, titles } = (await req.json()) as { order?: string[]; wide?: string[]; rows?: string[]; titles?: Record<string, unknown> };
     if (!Array.isArray(order)) return Response.json({ error: "order required" }, { status: 400 });
     if (wide !== undefined && !Array.isArray(wide)) return Response.json({ error: "wide must be a list" }, { status: 400 });
     if (rows !== undefined && !Array.isArray(rows)) return Response.json({ error: "rows must be a list" }, { status: 400 });
+    if (titles !== undefined && (!titles || typeof titles !== "object" || Array.isArray(titles))) return Response.json({ error: "titles must be an object" }, { status: 400 });
     const exp = await updateKeystone(slug, (e) => {
       const rank = new Map(order.map((src, i) => [src, i]));
       e.gallery.sort((a, b) => (rank.get(a.src) ?? 1e9) - (rank.get(b.src) ?? 1e9));
@@ -190,6 +196,15 @@ export async function PUT(req: Request, { params }: Ctx) {
       if (rows) {
         const joined = new Set(rows);
         for (const g of e.gallery) g.sameRow = !g.wide && joined.has(g.src);
+      }
+      // Titles for the items listed (photos, clips, audio notes); an empty one clears it. QR cards keep their label.
+      if (titles) {
+        for (const g of e.gallery) {
+          if (!(g.src in titles) || g.kind === "qr") continue;
+          const title = cleanTitle(titles[g.src]);
+          if (title) g.title = title;
+          else delete g.title;
+        }
       }
     });
     return Response.json({ ...exp, gallery: await resolveGallery(exp.gallery) });

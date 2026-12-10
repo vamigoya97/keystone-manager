@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { GalleryItem } from "@/lib/keystones";
-import { formatDuration } from "@/lib/gallery";
+import { formatDuration, itemTitle } from "@/lib/gallery";
 
 /**
  * Audio notes in the vault: they play right in their card instead of opening
@@ -57,6 +57,7 @@ export function AudioNote({
   const bars = useMemo(() => waveform(item.key ?? item.src, wide ? 44 : 22), [item.key, item.src, wide]);
   const track = useRef<HTMLDivElement>(null);
   const live = !!onToggle;
+  const title = itemTitle(item);
   const time = playing || progress > 0 ? formatDuration(elapsed) || "0:00" : formatDuration(item.duration) || "Audio";
 
   function seekAt(clientX: number) {
@@ -73,13 +74,14 @@ export function AudioNote({
 
   return (
     <div className={`flex h-full w-full flex-col justify-center bg-[var(--p-raised)] text-left ${wide ? "gap-2.5 px-5 py-3" : "gap-2 p-3"}`}>
-      <p className={`font-semibold leading-snug ${wide ? "truncate text-[15px]" : "line-clamp-2 text-[13px]"}`}>{item.alt}</p>
+      {/* The operator's title, if any: never the file name. */}
+      {title && <p className={`font-semibold leading-snug ${wide ? "truncate text-[15px]" : "line-clamp-2 text-[13px]"}`}>{title}</p>}
       <div className={`flex items-center ${wide ? "gap-3" : "gap-2"}`}>
         {live ? (
           <button
             type="button"
             onClick={onToggle}
-            aria-label={`${playing ? "Pause" : "Play"} ${item.alt}`}
+            aria-label={`${playing ? "Pause" : "Play"} ${title || "audio note"}`}
             className={`flex shrink-0 items-center justify-center rounded-full bg-[var(--p-ink)] text-[var(--p-on-ink)] transition-transform active:scale-95 focus-visible:outline-offset-2 ${wide ? "size-11" : "size-8"}`}
           >
             {playing ? <PauseGlyph className={wide ? "size-5" : "size-4"} /> : <PlayGlyph className={wide ? "size-5" : "size-4"} />}
@@ -93,7 +95,7 @@ export function AudioNote({
           ref={track}
           role={live ? "slider" : undefined}
           tabIndex={live ? 0 : undefined}
-          aria-label={live ? `Position in ${item.alt}` : undefined}
+          aria-label={live ? `Position in ${title || "audio note"}` : undefined}
           aria-valuemin={live ? 0 : undefined}
           aria-valuemax={live ? 100 : undefined}
           aria-valuenow={live ? Math.round(progress * 100) : undefined}

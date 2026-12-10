@@ -32,3 +32,21 @@ test("sorting by name puts numbers in order", () => {
   assert.deepEqual(names(sortByName(items, -1)), ["IMG_10", "img_2", "IMG_1"]);
   assert.deepEqual(names(reverseOrder(items)), ["IMG_1", "img_2", "IMG_10"]);
 });
+
+test("members see titles, never file names", async () => {
+  const { cleanTitle, itemTitle, memberItem, canBeWide, TITLE_LIMIT } = await import("../lib/gallery");
+  const { memberVault } = await import("../lib/drops");
+  const photo = item("IMG_1163.jpg");
+  assert.equal(itemTitle(photo), "");
+  assert.equal(memberItem(photo).alt, "");
+  assert.equal(memberItem({ ...photo, title: "Night two" }).alt, "Night two");
+  // QR cards keep their label.
+  assert.equal(memberItem(item("RSVP", { kind: "qr" })).alt, "RSVP");
+  assert.deepEqual(names(memberVault({ gallery: [photo, { ...item("b.mov"), title: "Sunset" }] }, []).gallery), ["", "Sunset"]);
+  assert.equal(cleanTitle("  Night\n two  "), "Night two");
+  assert.equal(cleanTitle("   "), undefined);
+  assert.equal(cleanTitle("x".repeat(99))?.length, TITLE_LIMIT);
+  // Every photo, clip and audio note can be full width, portrait included; QR cards can't.
+  assert.equal(canBeWide(item("p.jpg", { width: 3, height: 4 })), true);
+  assert.equal(canBeWide(item("q", { kind: "qr" })), false);
+});

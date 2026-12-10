@@ -5,7 +5,7 @@ import GlowBars from "@/components/GlowBars";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { galleryKind, type GalleryItem, type MemberDrop, type PublicKeystone, type ThemeMedia } from "@/lib/keystones";
 import { ORIGINAL_TITLE, UNTITLED_DROP, itemDrop } from "@/lib/drops";
-import { formatDuration } from "@/lib/gallery";
+import { KIND_LABEL, formatDuration, itemTitle } from "@/lib/gallery";
 import { mediaUrl, resolveTheme } from "@/lib/theme";
 import { motion, useReducedMotion as useMotionReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -482,7 +482,7 @@ export function PlateTile({ item, logo }: { item: GalleryItem; logo?: string }) 
   }
   if (kind === "audio") return <AudioNote item={item} />;
   if (kind === "qr") return <QrFront item={item} />;
-  return <img src={item.src} alt={item.alt} loading="lazy" className="h-full w-full object-cover" />;
+  return <img src={item.src} alt={itemTitle(item) || "Photo"} loading="lazy" className="h-full w-full object-cover" />;
 }
 
 /**
@@ -931,7 +931,7 @@ function VaultItem({
   return (
     <button
       onClick={onOpen}
-      aria-label={`Open ${item.alt}${fresh ? " (new)" : ""}`}
+      aria-label={`Open ${itemTitle(item) || KIND_LABEL[galleryKind(item)].toLowerCase()}${fresh ? " (new)" : ""}`}
       className={`relative block ${sizing ? "min-w-0" : "w-full"} overflow-hidden focus-visible:outline-offset-[-2px] ${className}`}
       style={style}
     >
@@ -1028,7 +1028,8 @@ export function PlateViewer({
         ))}
       </div>
       <div className="flex items-baseline justify-between gap-4 px-5 pb-[max(32px,calc(env(safe-area-inset-bottom)+16px))] pt-4 text-[13px]">
-        <span className="truncate">{item?.alt}</span>
+        {/* The title, if the operator gave one: never the file name. */}
+        <span className="truncate">{item ? itemTitle(item) : ""}</span>
         <span className="shrink-0 tabular-nums text-white/55">
           {index + 1} of {items.length}
         </span>
@@ -1046,7 +1047,7 @@ function Slide({ item, index, active, logo }: { item: GalleryItem; index: number
     return (
       <div className="w-full px-5">
         <Wave className="mb-6 h-10 w-10 text-white/60" />
-        <p className="mb-4 text-[20px] font-semibold">{item.alt}</p>
+        {itemTitle(item) && <p className="mb-4 text-[20px] font-semibold">{itemTitle(item)}</p>}
         <audio data-slide={index} src={item.src} controls className="w-full" />
       </div>
     );
@@ -1058,7 +1059,7 @@ function Slide({ item, index, active, logo }: { item: GalleryItem; index: number
       </div>
     );
   }
-  return <img src={item.src} alt={item.alt} draggable={false} className="max-h-full w-full object-contain" />;
+  return <img src={item.src} alt={itemTitle(item) || "Photo"} draggable={false} className="max-h-full w-full object-contain" />;
 }
 
 /** A tiny QR glyph: three corner squares and a dot. */

@@ -1,4 +1,5 @@
 import { ORIGINAL_DROP, type Drop, type GalleryItem, type Keystone, type MemberDrop } from "./keystones";
+import { memberItem } from "./gallery";
 
 /**
  * Media drops (Keystone.drops): what each member may see, and limits.
@@ -33,7 +34,8 @@ export function memberVault(
   const visible = all.filter((d) => dropVisibleTo(d, wallets, now));
   const hidden = new Set(all.filter((d) => !visible.includes(d)).map((d) => d.id));
   return {
-    gallery: exp.gallery.filter((g) => !g.dropId || !hidden.has(g.dropId)),
+    // File names stay in the console: members get the operator's titles only.
+    gallery: exp.gallery.filter((g) => !g.dropId || !hidden.has(g.dropId)).map(memberItem),
     // Every vault the member can open, newest first, the original set last (never New).
     drops: [
       ...visible.filter((d) => !d.original).sort((a, b) => b.sendAt.localeCompare(a.sendAt)),
