@@ -92,11 +92,26 @@ export function pageColors({ color, text, media, opacity = 100, dark: alwaysDark
  * text. Ink flips to light whenever the background is dark. The artwork and
  * gallery themselves are never covered.
  */
-function Backdrop({ keystone, children, className = "" }: { keystone: PlateKeystone; children: ReactNode; className?: string }) {
-  const style = resolveTheme(keystone).claim.style;
-  const media = keystone.theme?.background?.media;
+function Backdrop({
+  keystone,
+  children,
+  className = "",
+  own,
+}: {
+  keystone: PlateKeystone;
+  children: ReactNode;
+  className?: string;
+  /** A screen's own background (a drop's vault): its media and color replace the claim screen's; a color alone gives a solid page. */
+  own?: { media?: ThemeMedia; color?: string; opacity?: number; saturation?: number; dim?: number };
+}) {
+  const claimStyle = resolveTheme(keystone).claim.style;
+  const color = own?.color;
+  const media = own?.media ?? (color ? undefined : keystone.theme?.background?.media);
+  const style = own?.media
+    ? { ...claimStyle, opacity: own.opacity ?? 100, saturation: own.saturation ?? 100, dim: own.dim ?? 0 }
+    : claimStyle;
   // Faint media (low opacity) leaves the color in charge of the ink.
-  const vars = pageColors({ color: style.backgroundColor, text: style.text.color, media: !!media, opacity: style.opacity });
+  const vars = pageColors({ color: color ?? style.backgroundColor, text: style.text.color, media: !!media, opacity: style.opacity });
   return (
     <div className={`relative isolate bg-[var(--p-page)] text-[var(--p-ink)] ${className}`} style={vars}>
       {media && (
@@ -123,6 +138,17 @@ function attributes(k: PlateKeystone): [string, string][] {
   if (k.startDate) rows.push(k.endDate && k.endDate !== k.startDate ? ["Dates", `${day(k.startDate)} to ${day(k.endDate)}`] : ["Date", day(k.startDate)]);
   for (const t of k.traits ?? []) rows.push([t.key, t.value]);
   return rows;
+}
+
+/** Ink in one color: text in it, labels and rules as lighter shades of it. */
+function inkVars(color?: string): CSSProperties | undefined {
+  if (!color) return undefined;
+  return {
+    color,
+    ["--p-ink" as string]: color,
+    ["--p-slate" as string]: `color-mix(in srgb, ${color} 66%, transparent)`,
+    ["--p-rule" as string]: `color-mix(in srgb, ${color} 22%, transparent)`,
+  };
 }
 
 function Details({ keystone, heading }: { keystone: PlateKeystone; heading?: string }) {
@@ -664,10 +690,12 @@ export function PlateVault({
   const rest = indexed.filter((e) => !e.item.dropId || !freshIds.has(e.item.dropId));
   const reduceMotion = useMotionReducedMotion();
   const fadeGallery = animateGalleryEntrance && !reduceMotion;
+  // The drop's own vault look (one drop's vault, or a member's only one).
+  const vaultLook = (drop ?? only)?.look ?? {};
   return (
     <div className={`flex ${height(contained)} flex-col ${page}`} style={PLATE}>
       {/* The operator's background runs behind the whole vault, so the hairline gaps between items show it. */}
-      <Backdrop keystone={keystone} className="flex flex-1 flex-col">
+      <Backdrop keystone={keystone} own={{ media: vaultLook.background, color: vaultLook.backgroundColor, opacity: vaultLook.opacity, saturation: vaultLook.saturation, dim: vaultLook.dim }} className="flex flex-1 flex-col">
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
         <h1 className="sr-only">{keystone.name}</h1>
         {loading ? (
@@ -707,8 +735,9 @@ export function PlateVault({
               </>
             )}
           </motion.div>
-          <div className="flex-1 pb-4 pt-10">
-            <Details keystone={keystone} heading="About this keystone" />
+          {/* The description and attributes, in the vault's description color when set. */}
+          <div className="flex-1 pb-4 pt-10" style={inkVars(vaultLook.textColor)}>
+            <Details keystone={keystone} />
           </div>
           {/* Inside one drop, back goes to the Drops window; otherwise to My Keystones. */}
           {drop && onAllDrops ? (

@@ -25,3 +25,17 @@ test("claim screen darkening goes from none up to black", () => {
   assert.equal(sanitizeTheme({ claim: { dim: 100 } }).claim?.dim, 100);
   assert.equal(sanitizeTheme({ claim: { dim: 140 } }).claim?.dim, 100);
 });
+
+test("drop vault look: kept within limits, junk dropped, nothing valid is undefined", async () => {
+  const { sanitizeVaultLook } = await import("../lib/theme");
+  assert.deepEqual(sanitizeVaultLook({ backgroundColor: "#0a0a0a", textColor: "#f5e6c8", opacity: 140, dim: -5, saturation: 50 }), {
+    backgroundColor: "#0A0A0A",
+    textColor: "#F5E6C8",
+    opacity: 100,
+    saturation: 50,
+    dim: 0,
+  });
+  assert.deepEqual(sanitizeVaultLook({ background: { src: "ipfs://bafy", kind: "image" } })?.background?.src, "ipfs://bafy");
+  assert.equal(sanitizeVaultLook({ backgroundColor: "black" }), undefined);
+  assert.equal(sanitizeVaultLook(null), undefined);
+});

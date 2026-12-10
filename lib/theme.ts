@@ -1,4 +1,4 @@
-import type { ArtworkPosition, ClaimStyle, Keystone, KeystoneTheme, ThemeMedia } from "./keystones";
+import type { ArtworkPosition, ClaimStyle, Keystone, KeystoneTheme, ThemeMedia, VaultLook } from "./keystones";
 import { sanitizeDropsStyle } from "./appearance";
 
 /**
@@ -158,6 +158,20 @@ function claim(v: unknown): ClaimStyle | undefined {
       color: hex(c.alerts?.color),
       background: hex(c.alerts?.background),
     }),
+  });
+}
+
+/** A drop's vault look from a request: known fields within limits; nothing valid → undefined. */
+export function sanitizeVaultLook(input: unknown): VaultLook | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const v = input as Record<string, unknown>;
+  return compact<VaultLook>({
+    background: sanitizeMedia(v.background),
+    backgroundColor: hex(v.backgroundColor),
+    textColor: hex(v.textColor),
+    opacity: num(v.opacity, CLAIM_LIMITS.opacity),
+    saturation: num(v.saturation, CLAIM_LIMITS.saturation),
+    dim: num(v.dim, CLAIM_LIMITS.dim),
   });
 }
 

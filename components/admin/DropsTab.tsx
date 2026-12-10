@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { GALLERY_LIMITS, GALLERY_TYPES, KIND_LABEL, QR_LIMITS, canBeWide, cleanQrUrl, formatDuration, uploadKind, type UploadedItem } from "@/lib/gallery";
-import { galleryKind, type GalleryItem, type Keystone, type MemberDrop } from "@/lib/keystones";
+import { galleryKind, type GalleryItem, type Keystone, type MemberDrop, type VaultLook } from "@/lib/keystones";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { PlateDrops, PlateVault, PlateViewer } from "@/components/nfc/plate";
 import ArrangeGrid, { step, toggleWide } from "./ArrangeGrid";
@@ -252,6 +252,13 @@ export default function DropsTab({
    * you arrange. Belongs to one drop; uploads and removals since are folded in (new items at the end).
    */
   const [orderDraft, setOrderDraft] = useState<{ dropId: string; items: GalleryItem[] } | null>(null);
+  // The selected drop's vault look while it's being edited (the editor reports it; null = as saved).
+  const [lookDraft, setLookDraft] = useState<{ dropId: string; look: VaultLook } | null>(null);
+  const selectedId0 = selected?.id;
+  const onLookDraft = useCallback(
+    (look: VaultLook | null) => setLookDraft(look && selectedId0 ? { dropId: selectedId0, look } : null),
+    [selectedId0]
+  );
   const items = useMemo(() => {
     if (!orderDraft || orderDraft.dropId !== selected?.id) return savedItems;
     const fresh = new Map(savedItems.map((g) => [keyOf(g), g]));
@@ -385,7 +392,8 @@ export default function DropsTab({
   const memberDrops: MemberDrop[] = [
     ...drops.filter((d) => !d.original && (d.status !== "draft" || d.id === selected?.id)).sort((a, b) => b.sendAt.localeCompare(a.sendAt)),
     ...drops.filter((d) => d.original),
-  ];
+  ].map((d) => (lookDraft && d.id === lookDraft.dropId ? { ...d, look: lookDraft.look } : d));
+  const selectedPreview = selected && memberDrops.find((d) => d.id === selected.id);
   const many = memberDrops.length > 1;
   const view = !many ? "vault" : screen === "drop" && selected ? "drop" : "drops";
   const previewItems = view === "drop" ? items : all;
@@ -504,6 +512,7 @@ export default function DropsTab({
             gallery={gallery}
             orderDirty={orderDirty}
             onSaveOrder={saveOrder}
+            onLookDraft={onLookDraft}
             onSaved={saved}
             onDeleted={(exp) => {
               setSelectedId(null);
@@ -550,7 +559,7 @@ export default function DropsTab({
                 items={previewItems}
                 drops={memberDrops}
                 newDrops={view === "vault" ? newDrops : []}
-                drop={view === "drop" ? selected ?? undefined : undefined}
+                drop={view === "drop" ? selectedPreview ?? undefined : undefined}
                 onAllDrops={view === "drop" ? () => setScreen("drops") : undefined}
                 onOpen={setOpen}
                 contained

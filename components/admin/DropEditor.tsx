@@ -1,11 +1,13 @@
 "use client";
 
 import GlowBars from "@/components/GlowBars";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckIcon, PlusIcon, QrCodeIcon, SendIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
 import { DROP_LIMITS, dropIsOut, formatDropTime, itemDrop } from "@/lib/drops";
 import { GALLERY_LIMITS, QR_LIMITS, cleanQrUrl } from "@/lib/gallery";
-import type { Drop, Keystone, Member, ThemeMedia } from "@/lib/keystones";
+import type { Drop, Keystone, Member, ThemeMedia, VaultLook } from "@/lib/keystones";
+import { STYLE_LIMITS } from "@/lib/appearance";
+import StyleControls from "./StyleControls";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -163,6 +165,7 @@ export function DropEditor({
   gallery,
   orderDirty = false,
   onSaveOrder,
+  onLookDraft,
 }: {
   keystone: Keystone;
   drop: Drop;
@@ -172,6 +175,8 @@ export function DropEditor({
   /** The gallery's order was changed and isn't saved yet: Save (and Commit) save it too. */
   orderDirty?: boolean;
   onSaveOrder?: () => Promise<Keystone>;
+  /** The vault look as it's being edited (for the live preview); null when it matches what's saved. */
+  onLookDraft?: (look: VaultLook | null) => void;
   onSaved: (exp: Keystone) => void;
   onDeleted: (exp: Keystone) => void;
 }) {
@@ -186,6 +191,7 @@ export function DropEditor({
   // The form starts from what's saved; Save / Commit sends it.
   const [title, setTitle] = useState(drop.title ?? "");
   const [note, setNote] = useState(drop.note ?? "");
+  const [look, setLook] = useState<VaultLook>(drop.look ?? {});
   const [audience, setAudience] = useState<"all" | "chosen">(drop.members ? "chosen" : "all");
   const [chosen, setChosen] = useState<Set<string>>(new Set(drop.members ?? []));
   const [timing, setTiming] = useState<"now" | "later">(scheduled ? "later" : "now");
@@ -204,14 +210,17 @@ export function DropEditor({
   const listed = [...active, ...members.filter((m) => m.revoked && chosen.has(m.address))];
 
   const sendAt = timing === "later" ? (Date.parse(when) ? new Date(when).toISOString() : "") : null;
+  const lookDirty = sameLook(look, drop.look) === false;
   const fields = {
     title,
     note,
+    ...(lookDirty ? { look: hasLook(look) ? look : null } : {}),
     members: audience === "chosen" ? [...chosen] : null,
     // The time only changes when it's (re)scheduled, a scheduled drop goes out now, or a draft is saved.
     ...(timing === "later" || isDraft || scheduled ? { sendAt } : {}),
   };
   const fieldsDirty =
+    lookDirty ||
     title.trim() !== (drop.title ?? "") ||
     note.trim() !== (drop.note ?? "") ||
     (audience === "chosen") !== !!drop.members ||
@@ -318,6 +327,13 @@ export function DropEditor({
     });
   }
 
+  // The preview follows the look while it's being edited.
+  useEffect(() => {
+    onLookDraft?.(lookDirty ? look : null);
+  }, [look, lookDirty, onLookDraft]);
+  /** One look setting; undefined clears it. */
+  const setLookField = (patch: Partial<VaultLook>) => setLook((l) => ({ ...l, ...patch }));
+
   /** Saves right away, like the vault banner. */
   const setBanner = (m: ThemeMedia | undefined) =>
     run(m ? "Saving banner…" : "Removing banner…", async () => {
@@ -401,6 +417,40 @@ export function DropEditor({
           <Field label="Name" hint="Only here in the console; members see the banner, no titles or dates">
             <Input placeholder="e.g. Night two, the full set" value={title} maxLength={DROP_LIMITS.title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
+        </div>
+
+        {/* ── Vault look ── */}
+        <div className="grid gap-3 rounded-lg border p-3">
+          <div>
+            <span className="text-sm font-medium">Vault look</span>
+            <p className="mt-1 text-xs text-muted-foreground">
+              How this drop&apos;s vault looks to members. Without a background it uses the claim screen&apos;s; a color alone gives a solid page. Saved with the drop.
+            </p>
+          </div>
+          <Field label="Background">
+            <MediaPicker slug={keystone.slug} media={look.background} onChange={(m) => setLookField({ background: m })} />
+          </Field>
+          <StyleControls
+            className="w-full max-w-sm"
+            onReset={hasLook({ ...look, background: undefined }) ? () => setLook((l) => ({ background: l.background })) : undefined}
+            groups={[
+              {
+                title: "Background",
+                fields: [
+                  { label: "Color", color: look.backgroundColor, standard: keystone.theme?.claim?.backgroundColor ?? "#E5E5E2", onColor: (c) => setLookField({ backgroundColor: c }) },
+                  // How the image or clip shows; only with one.
+                  ...(look.background
+                    ? [
+                        { label: "Opacity", value: look.opacity ?? 100, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v: number) => setLookField({ opacity: v }) },
+                        { label: "Saturation", value: look.saturation ?? 100, unit: "%", ...STYLE_LIMITS.saturation, onChange: (v: number) => setLookField({ saturation: v }) },
+                        { label: "Darken", value: look.dim ?? 0, unit: "%", ...STYLE_LIMITS.dim, onChange: (v: number) => setLookField({ dim: v }) },
+                      ]
+                    : []),
+                ],
+              },
+              { title: "Description", fields: [{ label: "Color", color: look.textColor, standard: "#161616", onColor: (c) => setLookField({ textColor: c }) }] },
+            ]}
+          />
         </div>
 
         {/* ── Items ── */}
@@ -616,4 +666,23 @@ export function DropEditor({
       </div>
     </Panel>
   );
+}
+
+/** Any look setting set. */
+function hasLook(l: VaultLook): boolean {
+  return Object.values(l).some((v) => v !== undefined);
+}
+
+/** The same look, ignoring unset fields and standard values the server drops. */
+function sameLook(a: VaultLook, b?: VaultLook): boolean {
+  const norm = (l?: VaultLook) =>
+    JSON.stringify({
+      bg: l?.background?.src ?? null,
+      bc: l?.backgroundColor ?? null,
+      tc: l?.textColor ?? null,
+      o: l?.background ? (l.opacity ?? 100) : null,
+      s: l?.background ? (l.saturation ?? 100) : null,
+      d: l?.background ? (l.dim ?? 0) : null,
+    });
+  return norm(a) === norm(b);
 }

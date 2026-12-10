@@ -4,7 +4,7 @@ import { DROP_LIMITS, ORIGINAL_TITLE, cleanDropText } from "@/lib/drops";
 import { QR_LIMITS, cleanQrCard, cleanQrFront, cleanQrText, cleanQrUrl, privateGalleryItem, type UploadedItem } from "@/lib/gallery";
 import { ORIGINAL_DROP, type Drop, type GalleryItem, type Keystone } from "@/lib/keystones";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
-import { sanitizeMedia } from "@/lib/theme";
+import { sanitizeMedia, sanitizeVaultLook } from "@/lib/theme";
 import { canonicalSlug, getKeystone, updateKeystone } from "@/lib/store";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -158,6 +158,7 @@ export async function POST(req: Request, { params }: Ctx) {
  *
  *   title, note        text; empty clears it
  *   banner             { src, kind, cid } on public IPFS (from /media), or null to clear
+ *   look               its vault's look (background, colors; lib/theme sanitizeVaultLook), or null for standard
  *   sendAt             when members see it (null → now)
  *   members            wallet addresses, or null for every holder
  *   items, qrs         add uploaded files / QR cards to it (as in POST)
@@ -174,6 +175,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       title?: unknown;
       note?: unknown;
       banner?: unknown;
+      look?: unknown;
       sendAt?: unknown;
       members?: unknown;
       items?: unknown;
@@ -223,6 +225,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
       }
       if (banner) d.banner = banner;
       else if (banner === null) delete d.banner;
+      if (body.look !== undefined) {
+        const look = sanitizeVaultLook(body.look);
+        if (look) d.look = look;
+        else delete d.look;
+      }
       if (body.members !== undefined) {
         if (members) d.members = members as string[];
         else delete d.members;

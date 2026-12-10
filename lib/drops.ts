@@ -45,13 +45,14 @@ export function memberVault(
   };
 }
 
-const toMemberDrop = ({ id, title, note, sendAt, banner, original }: Drop): MemberDrop => ({
+const toMemberDrop = ({ id, title, note, sendAt, banner, original, look }: Drop): MemberDrop => ({
   id,
   sendAt,
   ...(title ? { title } : {}),
   ...(note ? { note } : {}),
   ...(banner ? { banner } : {}),
   ...(original ? { original: true } : {}),
+  ...(look ? { look } : {}),
 });
 
 /** The original set before an operator has edited it (no saved record). */

@@ -139,13 +139,29 @@ export interface Drop {
    * existed. Created the first time an operator edits it; never marked New.
    */
   original?: boolean;
+  /** Its vault's look (background, description color); missing → the claim screen's background. */
+  look?: VaultLook;
 }
+
+/**
+ * A drop's vault look. A background image or clip (with opacity, saturation and
+ * darken) replaces the claim screen's; a color alone gives a solid page; the
+ * description color tints the text at the end of the vault.
+ */
+export type VaultLook = {
+  background?: ThemeMedia;
+  backgroundColor?: string;
+  textColor?: string;
+  opacity?: number;
+  saturation?: number;
+  dim?: number;
+};
 
 /** Id of the original-set drop. Vault items with no dropId belong to it. */
 export const ORIGINAL_DROP = "original";
 
 /** What a member is told about a drop: never who else it went to. */
-export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt" | "banner" | "original">;
+export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt" | "banner" | "original" | "look">;
 
 /**
  * A QR card's front.
@@ -265,7 +281,7 @@ export interface ThemeMedia {
 export interface KeystoneTheme {
   /** Behind every step. */
   background?: { media?: ThemeMedia };
-  /** Gallery: wide banner above the photos (set in the Gallery tab). */
+  /** Gallery: wide banner above the photos (set in the Drops tab). */
   gallery?: { banner?: ThemeMedia };
   /** Claim screen styling. Every field is optional; lib/theme.ts has the defaults and limits. */
   claim?: ClaimStyle;
