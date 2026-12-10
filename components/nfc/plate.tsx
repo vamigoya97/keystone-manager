@@ -128,14 +128,17 @@ function Backdrop({
 
 // ── Attributes ───────────────────────────────────────────────────
 
-const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+// Month Day, Year: "November 14, 2026".
+const dayFmt = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const day = (d: string) => dayFmt.format(new Date(`${d}T00:00:00Z`));
 
 /** The contract's attributes, in the order they're written on chain, as people read them. */
 function attributes(k: PlateKeystone): [string, string][] {
   const rows: [string, string][] = [];
   if (k.location) rows.push(["Location", k.location]);
-  if (k.startDate) rows.push(k.endDate && k.endDate !== k.startDate ? ["Dates", `${day(k.startDate)} to ${day(k.endDate)}`] : ["Date", day(k.startDate)]);
+  // Each date on its own row.
+  if (k.startDate) rows.push(["Start Date", day(k.startDate)]);
+  if (k.endDate) rows.push(["End Date", day(k.endDate)]);
   for (const t of k.traits ?? []) rows.push([t.key, t.value]);
   return rows;
 }
@@ -872,7 +875,6 @@ export function PlateDrops({
                       style={{ ...card, ...(cover ? {} : { background: `linear-gradient(135deg, ${a}, ${b})` }) }}
                     >
                       {cover && <MediaView media={cover} className="h-full w-full object-cover" />}
-                      {fresh && <NewMark className="absolute right-3 top-3 shadow-[0_1px_4px_rgba(0,0,0,0.25)]" />}
                     </motion.button>
                   </motion.li>
                 );
@@ -888,15 +890,6 @@ export function PlateDrops({
         )}
       </div>
     </div>
-  );
-}
-
-/** The "New" mark on a fresh drop's heading and its tiles. */
-function NewMark({ className = "" }: { className?: string }) {
-  return (
-    <span className={`inline-flex h-5 items-center rounded-full bg-[var(--p-ink)] px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--p-on-ink)] ${className}`}>
-      New
-    </span>
   );
 }
 
@@ -950,14 +943,11 @@ function VaultItem({
   style?: CSSProperties;
 }) {
   const style = sizing ?? { aspectRatio: plateAspect(item) };
-  // No New mark on the items themselves: the drop they came in is marked instead.
-  const mark = null;
   if (galleryKind(item) === "audio") {
     // Plays in its card; it doesn't open the viewer.
     return (
       <div className={`relative ${sizing ? "min-w-0" : "w-full"} overflow-hidden ${className}`} style={style}>
         <AudioCard item={item} />
-        {mark}
       </div>
     );
   }
@@ -965,7 +955,6 @@ function VaultItem({
     return (
       <div className={`relative ${sizing ? "min-w-0" : "w-full"} overflow-hidden ${className}`} style={style}>
         <QrCard item={item} logo={logo} className="h-full w-full" />
-        {mark}
       </div>
     );
   }
@@ -977,7 +966,6 @@ function VaultItem({
       style={style}
     >
       <PlateTile item={item} />
-      {mark}
     </button>
   );
 }
