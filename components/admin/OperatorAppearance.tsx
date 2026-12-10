@@ -5,8 +5,9 @@ import type { Keystone, Operator, ThemeMedia } from "@/lib/keystones";
 import TokenCard from "@/components/nfc/TokenCard";
 import { MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS } from "@/lib/theme";
 import { MediaView } from "@/components/nfc/themed";
+import { isDark } from "@/components/nfc/plate";
 import { Button, useAdminApi } from "./ui";
-import StyleControls from "./StyleControls";
+import StyleControls, { type StyleGroup } from "./StyleControls";
 import { DropTarget, PhoneCard } from "./PhoneCard";
 import { STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, saturationFilter, type KeystonesStyle, type MenuStyle } from "@/lib/appearance";
 import { acceptFor, useMediaUpload } from "./MediaPicker";
@@ -17,6 +18,31 @@ const TILE_PREVIEW = 150 / STYLE_LIMITS.keystoneSize.standard;
 /** The console's phone preview, in px; position shifts are % of these. */
 const PHONE_W = 252;
 const PHONE_H = 460;
+/** Each page's standard colors: Main Menu is dark; My Keystones is light until it has a background. */
+const MENU_PAGE = "#0E0E0E";
+const LIGHT_PAGE = "#E5E5E2";
+const LIGHT_INK = "#F2F2F0";
+const DARK_INK = "#161616";
+
+/** Background and Text: the same on every screen. */
+function pageGroups(
+  look: { backgroundColor: string; textColor: string; opacity: number; saturation: number; dim: number },
+  standard: { page: string; ink: string },
+  set: (patch: { backgroundColor?: string; textColor?: string; opacity?: number; saturation?: number; dim?: number }) => void
+): StyleGroup[] {
+  return [
+    {
+      title: "Background",
+      fields: [
+        { label: "Color", color: look.backgroundColor || undefined, standard: standard.page, onColor: (c) => set({ backgroundColor: c }) },
+        { label: "Opacity", value: look.opacity, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v) => set({ opacity: v }) },
+        { label: "Saturation", value: look.saturation, unit: "%", ...STYLE_LIMITS.saturation, onChange: (v) => set({ saturation: v }) },
+        { label: "Darken", value: look.dim, unit: "%", ...STYLE_LIMITS.dim, onChange: (v) => set({ dim: v }) },
+      ],
+    },
+    { title: "Text", fields: [{ label: "Color", color: look.textColor || undefined, standard: standard.ink, onColor: (c) => set({ textColor: c }) }] },
+  ];
+}
 
 
 /**
@@ -36,6 +62,11 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
   const [keystonesLook, setKeystonesLook] = useState<KeystonesStyle | undefined>(operator.appearance?.keystonesStyle);
   const menu = menuStyle(menuLook);
   const tiles = keystonesStyle(keystonesLook);
+  const setMenu = (patch: Partial<MenuStyle>) => setMenuLook({ ...menuLook, ...patch });
+  const setTiles = (patch: Partial<KeystonesStyle>) => setKeystonesLook({ ...keystonesLook, ...patch });
+  // My Keystones ink, as members see it: the operator's text color, else light over a dark page or a strong background.
+  const tilesPage = tiles.backgroundColor || LIGHT_PAGE;
+  const tilesInk = tiles.textColor || (isDark(tilesPage) || (!!background && tiles.opacity >= 50) ? LIGHT_INK : DARK_INK);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const saved = operator.appearance;
@@ -76,10 +107,11 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
     </>
   );
   /** A preview's background: what members see, and the drop target that sets this page's own media. */
-  const backgroundSlot = ({ shown, own, upload, onRemove, label, emptyHint, hint, saturation, opacity, dim }: {
-    shown?: ThemeMedia; own?: ThemeMedia; upload: ReturnType<typeof useMediaUpload>; onRemove: () => void; label: string; emptyHint?: string; hint: string; saturation: number; opacity: number; dim: number;
+  const backgroundSlot = ({ shown, own, upload, onRemove, label, emptyHint, hint, saturation, opacity, dim, color }: {
+    shown?: ThemeMedia; own?: ThemeMedia; upload: ReturnType<typeof useMediaUpload>; onRemove: () => void; label: string; emptyHint?: string; hint: string; saturation: number; opacity: number; dim: number; color: string;
   }) => (
     <>
+      <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: color }} />
       {shown && (
         <div className="pointer-events-none absolute inset-0" style={{ filter: saturationFilter(saturation), opacity: opacity / 100 }}>
           <MediaView key={shown.src} media={shown} className="h-full w-full object-cover" />
@@ -125,28 +157,21 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
               {
                 title: "Icon",
                 fields: [
-                  { label: "Size", value: menu.iconSize, unit: "px", ...STYLE_LIMITS.iconSize, onChange: (v) => setMenuLook({ ...menuLook, iconSize: v }) },
-                  { label: "Shadow", value: menu.iconShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setMenuLook({ ...menuLook, iconShadow: v }) },
-                  { label: "Corner radius", value: menu.iconRadius, unit: "%", ...STYLE_LIMITS.iconRadius, onChange: (v) => setMenuLook({ ...menuLook, iconRadius: v }) },
-                  { label: "Border width", value: menu.iconBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setMenuLook({ ...menuLook, iconBorderWidth: v }) },
-                  { label: "Border color", color: menuLook?.iconBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setMenuLook({ ...menuLook, iconBorderColor: c }) },
+                  { label: "Size", value: menu.iconSize, unit: "px", ...STYLE_LIMITS.iconSize, onChange: (v) => setMenu({ iconSize: v }) },
+                  { label: "Shadow", value: menu.iconShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setMenu({ iconShadow: v }) },
+                  { label: "Corner radius", value: menu.iconRadius, unit: "%", ...STYLE_LIMITS.iconRadius, onChange: (v) => setMenu({ iconRadius: v }) },
+                  { label: "Border width", value: menu.iconBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setMenu({ iconBorderWidth: v }) },
+                  { label: "Border color", color: menuLook?.iconBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setMenu({ iconBorderColor: c }) },
                 ],
               },
               {
-                title: "Icon position",
+                title: "Layout",
                 fields: [
-                  { label: "X (left ↔ right)", value: menu.iconX, unit: "%", ...STYLE_LIMITS.iconX, onChange: (v) => setMenuLook({ ...menuLook, iconX: v }) },
-                  { label: "Y (up ↕ down)", value: menu.iconY, unit: "%", ...STYLE_LIMITS.iconY, onChange: (v) => setMenuLook({ ...menuLook, iconY: v }) },
+                  { label: "X (left ↔ right)", value: menu.iconX, unit: "%", ...STYLE_LIMITS.iconX, onChange: (v) => setMenu({ iconX: v }) },
+                  { label: "Y (up ↕ down)", value: menu.iconY, unit: "%", ...STYLE_LIMITS.iconY, onChange: (v) => setMenu({ iconY: v }) },
                 ],
               },
-              {
-                title: "Background",
-                fields: [
-                  { label: "Opacity", value: menu.opacity, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v) => setMenuLook({ ...menuLook, opacity: v }) },
-                  { label: "Saturation", value: menu.saturation, unit: "%", ...STYLE_LIMITS.saturation, onChange: (v) => setMenuLook({ ...menuLook, saturation: v }) },
-                  { label: "Darken", value: menu.dim, unit: "%", ...STYLE_LIMITS.dim, onChange: (v) => setMenuLook({ ...menuLook, dim: v }) },
-                ],
-              },
+              ...pageGroups(menu, { page: MENU_PAGE, ink: LIGHT_INK }, setMenu),
             ]}
           />
         }
@@ -163,6 +188,7 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
           saturation: menu.saturation,
           opacity: menu.opacity,
           dim: menu.dim,
+          color: menu.backgroundColor || MENU_PAGE,
         })}
         {/* Round icon: sits over the background, like on Operators. */}
         <DropTarget
@@ -210,35 +236,30 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
               {
                 title: "Keystones",
                 fields: [
-                  { label: "Width", value: tiles.keystoneSize, unit: "px", ...STYLE_LIMITS.keystoneSize, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystoneSize: v }) },
-                  { label: "Shadow", value: tiles.keystoneShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystoneShadow: v }) },
-                  { label: "Corner radius", value: tiles.keystoneRadius, unit: "px", ...STYLE_LIMITS.keystoneRadius, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystoneRadius: v }) },
-                  { label: "Border width", value: tiles.keystoneBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystoneBorderWidth: v }) },
-                  { label: "Border color", color: keystonesLook?.keystoneBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setKeystonesLook({ ...keystonesLook, keystoneBorderColor: c }) },
+                  { label: "Size", value: tiles.keystoneSize, unit: "px", ...STYLE_LIMITS.keystoneSize, onChange: (v) => setTiles({ keystoneSize: v }) },
+                  { label: "Shadow", value: tiles.keystoneShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setTiles({ keystoneShadow: v }) },
+                  { label: "Corner radius", value: tiles.keystoneRadius, unit: "px", ...STYLE_LIMITS.keystoneRadius, onChange: (v) => setTiles({ keystoneRadius: v }) },
+                  { label: "Border width", value: tiles.keystoneBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setTiles({ keystoneBorderWidth: v }) },
+                  { label: "Border color", color: keystonesLook?.keystoneBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setTiles({ keystoneBorderColor: c }) },
                 ],
               },
               {
-                title: "Keystones layout",
+                title: "Layout",
                 fields: [
                   {
                     label: "Direction",
                     choice: tiles.keystonesDirection,
                     standard: STYLE_LIMITS.keystonesDirection.standard,
                     options: [{ value: "column", label: "Column" }, { value: "row", label: "Row" }],
-                    onChoice: (v) => setKeystonesLook({ ...keystonesLook, keystonesDirection: v === "row" ? "row" : "column" }),
+                    onChoice: (v) => setTiles({ keystonesDirection: v === "row" ? "row" : "column" }),
                   },
-                  { label: "X (left ↔ right)", value: tiles.keystonesX, unit: "%", ...STYLE_LIMITS.keystonesX, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystonesX: v }) },
-                  { label: "Y (up ↕ down)", value: tiles.keystonesY, unit: "%", ...STYLE_LIMITS.keystonesY, onChange: (v) => setKeystonesLook({ ...keystonesLook, keystonesY: v }) },
+                  { label: "X (left ↔ right)", value: tiles.keystonesX, unit: "%", ...STYLE_LIMITS.keystonesX, onChange: (v) => setTiles({ keystonesX: v }) },
+                  { label: "Y (up ↕ down)", value: tiles.keystonesY, unit: "%", ...STYLE_LIMITS.keystonesY, onChange: (v) => setTiles({ keystonesY: v }) },
+                  { label: "Padding", value: tiles.keystonesPadding, unit: "px", ...STYLE_LIMITS.keystonesPadding, standard: STYLE_LIMITS.keystonesPadding[tiles.keystonesDirection], onChange: (v) => setTiles({ keystonesPadding: v }) },
+                  { label: "Spacing", value: tiles.keystonesGap, unit: "px", ...STYLE_LIMITS.keystonesGap, standard: STYLE_LIMITS.keystonesGap[tiles.keystonesDirection], onChange: (v) => setTiles({ keystonesGap: v }) },
                 ],
               },
-              {
-                title: "Background",
-                fields: [
-                  { label: "Opacity", value: tiles.opacity, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v) => setKeystonesLook({ ...keystonesLook, opacity: v }) },
-                  { label: "Saturation", value: tiles.saturation, unit: "%", ...STYLE_LIMITS.saturation, onChange: (v) => setKeystonesLook({ ...keystonesLook, saturation: v }) },
-                  { label: "Darken", value: tiles.dim, unit: "%", ...STYLE_LIMITS.dim, onChange: (v) => setKeystonesLook({ ...keystonesLook, dim: v }) },
-                ],
-              },
+              ...pageGroups(tiles, { page: LIGHT_PAGE, ink: background ? LIGHT_INK : DARK_INK }, setTiles),
             ]}
           />
         }
@@ -253,15 +274,20 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
           saturation: tiles.saturation,
           opacity: tiles.opacity,
           dim: tiles.dim,
+          color: tiles.backgroundColor || LIGHT_PAGE,
         })}
         {/* The page as members see it: keystones in a column or a row, back arrow bottom right. */}
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-x-0 bottom-0 flex items-center overflow-hidden ${tiles.keystonesDirection === "row" ? "top-0 flex-row justify-center gap-3 px-4" : "top-14 flex-col gap-4"}`}
-          style={{ translate: `${(tiles.keystonesX * PHONE_W) / 100}px ${(tiles.keystonesY * PHONE_H) / 100}px` }}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 flex items-center overflow-hidden ${tiles.keystonesDirection === "row" ? "top-0 flex-row justify-center" : "top-14 flex-col"}`}
+          style={{
+            gap: tiles.keystonesGap * TILE_PREVIEW,
+            paddingInline: tiles.keystonesPadding * TILE_PREVIEW,
+            translate: `${(tiles.keystonesX * PHONE_W) / 100}px ${(tiles.keystonesY * PHONE_H) / 100}px`,
+          }}
         >
           {keystones.length === 0 ? (
-            <p className="mt-16 px-6 text-center text-[12px] text-[#F2F2F0]/70">No keystones yet</p>
+            <p className="mt-16 px-6 text-center text-[12px] opacity-70" style={{ color: tilesInk }}>No keystones yet</p>
           ) : (
             keystones.slice(0, 3).map((k) => (
               <div
@@ -279,7 +305,7 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
             ))
           )}
         </div>
-        <span aria-hidden className="pointer-events-none absolute bottom-3 right-3 flex size-8 items-center justify-center text-[#F2F2F0]">
+        <span aria-hidden className="pointer-events-none absolute bottom-3 right-3 flex size-8 items-center justify-center" style={{ color: tilesInk }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className="size-5 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_3px_10px_rgba(0,0,0,0.45))]"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
         </span>
       </PhoneCard>

@@ -1,7 +1,10 @@
 /**
- * Operator page styling for the two member pages an operator customizes:
- * Main Menu (Operators) and My Keystones: sizes, shadows, borders and how
- * strongly the background shows. Client-safe: the member pages, the
+ * Member page styling: Main Menu (Operators) and My Keystones (set per
+ * operator) and the Drops window (per keystone). Every screen, the claim
+ * screen included (lib/theme), offers the same controls: the element's size,
+ * shadow, corners and border; its position (and, with several, direction,
+ * padding and spacing); the background's color, opacity, saturation and
+ * darkening; and the text color. Client-safe: the member pages, the
  * console editor and the API all read the same limits and defaults.
  *
  * Every field is optional; a missing field means the standard look, so
@@ -29,6 +32,10 @@ export interface MenuStyle {
   iconX?: number;
   /** Icon shift from its standard spot, % of the screen height (negative is up). */
   iconY?: number;
+  /** Page color behind (or instead of) the background media, #RRGGBB. */
+  backgroundColor?: string;
+  /** Text and icon color, #RRGGBB; unset follows the background (light on dark). */
+  textColor?: string;
 }
 
 /** How My Keystones lays out the artwork: a vertical column or a sideways-scrolling row. */
@@ -57,6 +64,14 @@ export interface KeystonesStyle {
   keystonesY?: number;
   /** Column (standard) or row. */
   keystonesDirection?: KeystonesDirection;
+  /** Space between keystones, px; unset uses the direction's standard. */
+  keystonesGap?: number;
+  /** Space between the keystones and the screen's sides, px; unset uses the direction's standard. */
+  keystonesPadding?: number;
+  /** Page color behind (or instead of) the background media, #RRGGBB. */
+  backgroundColor?: string;
+  /** Text and icon color, #RRGGBB; unset follows the background (light on dark). */
+  textColor?: string;
 }
 
 /** Drop card shape in the member Drops window, width:height. */
@@ -92,6 +107,10 @@ export interface DropsStyle {
   opacity?: number;
   /** How much the background is darkened, % (0 none, the standard; 100 black). */
   dim?: number;
+  /** Page color behind (or instead of) the background media, #RRGGBB; unset uses the claim screen's. */
+  backgroundColor?: string;
+  /** Text and icon color, #RRGGBB; unset follows the background (light on dark). */
+  textColor?: string;
 }
 
 export const STYLE_LIMITS = {
@@ -110,6 +129,9 @@ export const STYLE_LIMITS = {
   keystonesX: { min: -40, max: 40, standard: 0 },
   keystonesY: { min: -20, max: 60, standard: 0 },
   keystonesDirection: { standard: "column" },
+  /** Column and row lay keystones out a little differently, so each has its own standard. */
+  keystonesGap: { min: 0, max: 64, column: 32, row: 24 },
+  keystonesPadding: { min: 0, max: 48, column: 16, row: 24 },
   cardSize: { min: 40, max: 100, standard: 100 },
   cardShape: { standard: "3:1" },
   cardGap: { min: 0, max: 40, standard: 12 },
@@ -134,11 +156,14 @@ export function menuStyle(s?: MenuStyle): Required<MenuStyle> {
     iconRadius: s?.iconRadius ?? L.iconRadius.standard,
     iconX: s?.iconX ?? L.iconX.standard,
     iconY: s?.iconY ?? L.iconY.standard,
+    backgroundColor: s?.backgroundColor ?? "",
+    textColor: s?.textColor ?? "",
   };
 }
 
 export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
   const L = STYLE_LIMITS;
+  const dir = s?.keystonesDirection ?? L.keystonesDirection.standard;
   return {
     keystoneSize: s?.keystoneSize ?? L.keystoneSize.standard,
     keystoneShadow: s?.keystoneShadow ?? L.shadow.standard,
@@ -150,7 +175,11 @@ export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
     keystoneRadius: s?.keystoneRadius ?? L.keystoneRadius.standard,
     keystonesX: s?.keystonesX ?? L.keystonesX.standard,
     keystonesY: s?.keystonesY ?? L.keystonesY.standard,
-    keystonesDirection: s?.keystonesDirection ?? L.keystonesDirection.standard,
+    keystonesDirection: dir,
+    keystonesGap: s?.keystonesGap ?? L.keystonesGap[dir],
+    keystonesPadding: s?.keystonesPadding ?? L.keystonesPadding[dir],
+    backgroundColor: s?.backgroundColor ?? "",
+    textColor: s?.textColor ?? "",
   };
 }
 
@@ -171,6 +200,8 @@ export function dropsStyle(s?: DropsStyle): Required<DropsStyle> {
     saturation: s?.saturation ?? L.saturation.standard,
     opacity: s?.opacity ?? L.opacity.standard,
     dim: s?.dim ?? L.dim.standard,
+    backgroundColor: s?.backgroundColor ?? "",
+    textColor: s?.textColor ?? "",
   };
 }
 
@@ -241,6 +272,8 @@ export function sanitizeMenuStyle(v: unknown): MenuStyle | undefined {
     iconRadius: int(s.iconRadius, L.iconRadius),
     iconX: int(s.iconX, L.iconX),
     iconY: int(s.iconY, L.iconY),
+    backgroundColor: hex(s.backgroundColor),
+    textColor: hex(s.textColor),
   });
 }
 
@@ -261,6 +294,10 @@ export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
     keystonesX: int(s.keystonesX, L.keystonesX),
     keystonesY: int(s.keystonesY, L.keystonesY),
     keystonesDirection: s.keystonesDirection === "row" || s.keystonesDirection === "column" ? s.keystonesDirection : undefined,
+    keystonesGap: int(s.keystonesGap, L.keystonesGap),
+    keystonesPadding: int(s.keystonesPadding, L.keystonesPadding),
+    backgroundColor: hex(s.backgroundColor),
+    textColor: hex(s.textColor),
   });
 }
 
@@ -284,5 +321,7 @@ export function sanitizeDropsStyle(v: unknown): DropsStyle | undefined {
     saturation: int(s.saturation, L.saturation),
     opacity: int(s.opacity, L.opacity),
     dim: int(s.dim, L.dim),
+    backgroundColor: hex(s.backgroundColor),
+    textColor: hex(s.textColor),
   });
 }

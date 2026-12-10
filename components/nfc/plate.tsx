@@ -63,13 +63,27 @@ export const ON_DARK = {
   ["--p-on-ink" as string]: "#161616",
 };
 
-function isDark(hex: string) {
+export function isDark(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.4;
+}
+
+/**
+ * A member screen's colors (every screen's Background → Color and Text → Color):
+ * the page color, light ink whenever the page reads dark (a dark color, or
+ * media shown at half opacity or more), and the operator's text color on top.
+ */
+export function pageColors({ color, text, media, opacity = 100, dark: alwaysDark = false }: { color?: string; text?: string; media?: boolean; opacity?: number; dark?: boolean }): CSSProperties {
+  const dark = color ? isDark(color) || (!!media && opacity >= 50) : alwaysDark || (!!media && opacity >= 50);
+  return {
+    ...(color ? { ["--p-page" as string]: color } : {}),
+    ...(dark ? ON_DARK : {}),
+    ...(text ? { ["--p-ink" as string]: text } : {}),
+  };
 }
 
 /**
@@ -81,14 +95,8 @@ function isDark(hex: string) {
 function Backdrop({ keystone, children, className = "" }: { keystone: PlateKeystone; children: ReactNode; className?: string }) {
   const style = resolveTheme(keystone).claim.style;
   const media = keystone.theme?.background?.media;
-  const color = style.backgroundColor;
   // Faint media (low opacity) leaves the color in charge of the ink.
-  const dark = (!!media && style.opacity >= 50) || (!!color && isDark(color));
-  const vars: CSSProperties = {
-    ...(color ? { ["--p-page" as string]: color } : {}),
-    ...(dark ? ON_DARK : {}),
-    ...(style.text.color ? { ["--p-ink" as string]: style.text.color } : {}),
-  };
+  const vars = pageColors({ color: style.backgroundColor, text: style.text.color, media: !!media, opacity: style.opacity });
   return (
     <div className={`relative isolate bg-[var(--p-page)] text-[var(--p-ink)] ${className}`} style={vars}>
       {media && (
@@ -232,6 +240,8 @@ export function PlateClaim({
   const art = t.style.artwork;
   const artworkFrame: CSSProperties = {
     width: `${art.size}%`,
+    // Layout → X/Y: % of the screen (of the preview's frame when contained).
+    translate: shiftCss(art.x, art.y, contained ? "1cqw" : "1vw", contained ? "1cqh" : "1dvh"),
     borderRadius: art.radius || undefined,
     border: borderCss(art.borderWidth, art.borderColor),
     boxShadow: art.shadow ? keystoneShadow(art.shadow) : undefined,
@@ -762,8 +772,8 @@ export function PlateDrops({
   const background = keystone.theme?.drops?.background ?? keystone.theme?.background?.media;
   const row = look.cardsDirection === "row";
   const shift = contained ? shiftCss(look.cardsX, look.cardsY, `${screen.w / 100}px`, `${screen.h / 100}px`) : shiftCss(look.cardsX, look.cardsY);
-  const pageColor = resolveTheme(keystone).claim.style.backgroundColor;
-  const dark = (!!background && look.opacity >= 50) || (!!pageColor && isDark(pageColor));
+  // Its own page color, else the claim screen's.
+  const pageColor = look.backgroundColor || resolveTheme(keystone).claim.style.backgroundColor;
   const card: CSSProperties = {
     aspectRatio: dropAspect(look.cardShape),
     borderRadius: look.cardRadius,
@@ -773,7 +783,7 @@ export function PlateDrops({
   return (
     <div
       className={`relative isolate flex ${height(contained)} flex-col ${page}`}
-      style={{ ...PLATE, ...(pageColor ? { ["--p-page" as string]: pageColor } : {}), ...(dark ? ON_DARK : {}) }}
+      style={{ ...PLATE, ...pageColors({ color: pageColor, text: look.textColor, media: !!background, opacity: look.opacity }) }}
     >
       {background && (
         <div aria-hidden className="absolute inset-0 -z-10" style={{ opacity: look.opacity / 100, filter: saturationFilter(look.saturation) }}>
@@ -1181,7 +1191,10 @@ export function PlateHome({
   };
 
   return (
-    <div className={`relative isolate flex ${height(contained)} flex-col ${page}`} style={{ ...PLATE, ...(background ? ON_DARK : {}), ...(contained ? { containerType: "size" } : {}) }}>
+    <div
+      className={`relative isolate flex ${height(contained)} flex-col ${page}`}
+      style={{ ...PLATE, ...pageColors({ color: style.backgroundColor, text: style.textColor, media: !!background, opacity: style.opacity, dark: !!background }), ...(contained ? { containerType: "size" } : {}) }}
+    >
       <MemberBackground media={background} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
         <header className="flex min-h-16 items-center justify-between gap-4 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
@@ -1212,10 +1225,15 @@ export function PlateHome({
           <div
             className={
               row
-                ? "mx-auto my-auto flex w-fit max-w-full snap-x snap-mandatory flex-row items-start gap-6 overflow-x-auto px-6 pb-[max(56px,calc(env(safe-area-inset-bottom)+40px))] pt-2 [scrollbar-width:none]"
-                : "mx-auto flex w-full flex-col gap-8 px-4 pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]"
+                ? "mx-auto my-auto flex w-fit max-w-full snap-x snap-mandatory flex-row items-start overflow-x-auto pb-[max(56px,calc(env(safe-area-inset-bottom)+40px))] pt-2 [scrollbar-width:none]"
+                : "mx-auto flex w-full flex-col pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))]"
             }
-            style={{ ...(row ? {} : { maxWidth: style.keystoneSize + 32 }), translate: shift }}
+            style={{
+              gap: style.keystonesGap,
+              paddingInline: style.keystonesPadding,
+              ...(row ? { scrollPaddingInline: style.keystonesPadding } : { maxWidth: style.keystoneSize + style.keystonesPadding * 2 }),
+              translate: shift,
+            }}
           >
             {keystones.map((k, index) => (
               <motion.div

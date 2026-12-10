@@ -8,7 +8,7 @@ import { usePrivy } from "@privy-io/react-auth";
 import type { ThemeMedia } from "@/lib/keystones";
 import { signIn } from "@/lib/signIn";
 import { groupOperators, useKeystones, type MemberKeystone } from "./member";
-import { ON_DARK, PLATE } from "./plate";
+import { ON_DARK, PLATE, pageColors } from "./plate";
 import { MediaView } from "./themed";
 import MemberBackground from "./MemberBackground";
 import { STYLE_LIMITS, shiftCss, borderCss, iconShadow, menuStyle } from "@/lib/appearance";
@@ -46,7 +46,7 @@ export function OperatorsView({ keystones, background, selected, state, error, o
   }
 
   return (
-    <div className={`relative isolate flex ${contained ? "min-h-full" : "min-h-[100dvh]"} flex-col bg-[var(--p-page)] text-[var(--p-ink)] [font-family:var(--font-plate),system-ui,sans-serif]`} style={{ ...PLATE, ...ON_DARK, "--p-page": "#0E0E0E", ...(contained ? { containerType: "size" } : {}) } as React.CSSProperties}>
+    <div className={`relative isolate flex ${contained ? "min-h-full" : "min-h-[100dvh]"} flex-col bg-[var(--p-page)] text-[var(--p-ink)] [font-family:var(--font-plate),system-ui,sans-serif]`} style={{ ...PLATE, ...(style.backgroundColor ? {} : ON_DARK), "--p-page": "#0E0E0E", ...pageColors({ color: style.backgroundColor, text: style.textColor, media: !!media, opacity: style.opacity, dark: true }), ...(contained ? { containerType: "size" } : {}) } as React.CSSProperties}>
       <MemberBackground key={media?.src} media={media} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
       <h1 className="sr-only">Operators</h1>
       {!ready ? (

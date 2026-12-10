@@ -22,9 +22,10 @@ const own = (t: KeystoneTheme) => JSON.stringify(sanitizeTheme({ background: t.b
 
 /**
  * The keystone's member screens, as phone cards side by side: Look and Feel
- * (the claim screen's background media, color and how it shows, text color,
- * and the keystone artwork's size and frame) and Drops Window (its own background, and the drop cards' size, shape, frame and
- * layout). One Save covers them all.
+ * (the claim screen) and Drops Window. Both offer the same controls as the
+ * operator's screens: the element's size and frame, its layout, the
+ * background's media, color and how it shows, and the text color. One Save
+ * covers them all.
  */
 export default function CustomizeTab({
   detail,
@@ -147,16 +148,6 @@ export default function CustomizeTab({
             }
             groups={[
               {
-                title: "Background",
-                fields: [
-                  { label: "Color", color: theme.claim?.backgroundColor, standard: "#E5E5E2", onColor: (v) => setClaim("backgroundColor", v) },
-                  { label: "Opacity", value: style.opacity, unit: "%", ...L.opacity, standard: 100, onChange: (v) => setClaim("opacity", v) },
-                  { label: "Saturation", value: style.saturation, unit: "%", ...L.saturation, standard: 100, onChange: (v) => setClaim("saturation", v) },
-                  { label: "Darken", value: style.dim, unit: "%", ...L.dim, standard: 0, onChange: (v) => setClaim("dim", v) },
-                ],
-              },
-              { title: "Text", fields: [{ label: "Color", color: theme.claim?.text?.color, standard: "#161616", onColor: (v) => setClaim("text", { color: v }) }] },
-              {
                 title: "Keystone",
                 fields: [
                   { label: "Size", value: style.artwork.size, unit: "%", ...L.size, standard: 50, onChange: (v) => setClaim("artwork", { size: v }) },
@@ -166,6 +157,23 @@ export default function CustomizeTab({
                   { label: "Border color", color: theme.claim?.artwork?.borderColor, standard: "#FFFFFF", onColor: (v) => setClaim("artwork", { borderColor: v }) },
                 ],
               },
+              {
+                title: "Layout",
+                fields: [
+                  { label: "X (left ↔ right)", value: style.artwork.x, unit: "%", ...L.x, standard: 0, onChange: (v) => setClaim("artwork", { x: v }) },
+                  { label: "Y (up ↕ down)", value: style.artwork.y, unit: "%", ...L.y, standard: 0, onChange: (v) => setClaim("artwork", { y: v }) },
+                ],
+              },
+              {
+                title: "Background",
+                fields: [
+                  { label: "Color", color: theme.claim?.backgroundColor, standard: LIGHT_PAGE, onColor: (v) => setClaim("backgroundColor", v) },
+                  { label: "Opacity", value: style.opacity, unit: "%", ...L.opacity, standard: 100, onChange: (v) => setClaim("opacity", v) },
+                  { label: "Saturation", value: style.saturation, unit: "%", ...L.saturation, standard: 100, onChange: (v) => setClaim("saturation", v) },
+                  { label: "Darken", value: style.dim, unit: "%", ...L.dim, standard: 0, onChange: (v) => setClaim("dim", v) },
+                ],
+              },
+              { title: "Text", fields: [{ label: "Color", color: theme.claim?.text?.color, standard: DARK_INK, onColor: (v) => setClaim("text", { color: v }) }] },
             ]}
           />
         }
@@ -202,7 +210,11 @@ export default function CustomizeTab({
               {
                 title: "Drop cards",
                 fields: [
-                  { label: "Width", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
+                  { label: "Size", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
+                  { label: "Shadow", value: cards.cardShadow, unit: "%", ...STYLE_LIMITS.cardShadow, onChange: (v) => setCards({ cardShadow: v }) },
+                  { label: "Corner radius", value: cards.cardRadius, unit: "px", ...STYLE_LIMITS.cardRadius, onChange: (v) => setCards({ cardRadius: v }) },
+                  { label: "Border width", value: cards.cardBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setCards({ cardBorderWidth: v }) },
+                  { label: "Border color", color: dropsLook?.cardBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setCards({ cardBorderColor: c }) },
                   {
                     label: "Shape",
                     choice: cards.cardShape,
@@ -210,16 +222,10 @@ export default function CustomizeTab({
                     options: [{ value: "3:1", label: "3:1" }, { value: "2:1", label: "2:1" }, { value: "1:1", label: "1:1" }],
                     onChoice: (v) => setCards({ cardShape: v === "2:1" || v === "1:1" ? v : "3:1" }),
                   },
-                  { label: "Padding", value: cards.cardPadding, unit: "px", ...STYLE_LIMITS.cardPadding, onChange: (v) => setCards({ cardPadding: v }) },
-                  { label: "Spacing", value: cards.cardGap, unit: "px", ...STYLE_LIMITS.cardGap, onChange: (v) => setCards({ cardGap: v }) },
-                  { label: "Shadow", value: cards.cardShadow, unit: "%", ...STYLE_LIMITS.cardShadow, onChange: (v) => setCards({ cardShadow: v }) },
-                  { label: "Corner radius", value: cards.cardRadius, unit: "px", ...STYLE_LIMITS.cardRadius, onChange: (v) => setCards({ cardRadius: v }) },
-                  { label: "Border width", value: cards.cardBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setCards({ cardBorderWidth: v }) },
-                  { label: "Border color", color: dropsLook?.cardBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setCards({ cardBorderColor: c }) },
                 ],
               },
               {
-                title: "Cards layout",
+                title: "Layout",
                 fields: [
                   {
                     label: "Direction",
@@ -230,16 +236,21 @@ export default function CustomizeTab({
                   },
                   { label: "X (left ↔ right)", value: cards.cardsX, unit: "%", ...STYLE_LIMITS.cardsX, onChange: (v) => setCards({ cardsX: v }) },
                   { label: "Y (up ↕ down)", value: cards.cardsY, unit: "%", ...STYLE_LIMITS.cardsY, onChange: (v) => setCards({ cardsY: v }) },
+                  { label: "Padding", value: cards.cardPadding, unit: "px", ...STYLE_LIMITS.cardPadding, onChange: (v) => setCards({ cardPadding: v }) },
+                  { label: "Spacing", value: cards.cardGap, unit: "px", ...STYLE_LIMITS.cardGap, onChange: (v) => setCards({ cardGap: v }) },
                 ],
               },
               {
                 title: "Background",
                 fields: [
+                  // Without its own color the window uses the claim screen's.
+                  { label: "Color", color: dropsLook?.backgroundColor, standard: theme.claim?.backgroundColor ?? LIGHT_PAGE, onColor: (c) => setCards({ backgroundColor: c }) },
                   { label: "Opacity", value: cards.opacity, unit: "%", ...STYLE_LIMITS.opacity, onChange: (v) => setCards({ opacity: v }) },
                   { label: "Saturation", value: cards.saturation, unit: "%", ...STYLE_LIMITS.saturation, onChange: (v) => setCards({ saturation: v }) },
                   { label: "Darken", value: cards.dim, unit: "%", ...STYLE_LIMITS.dim, onChange: (v) => setCards({ dim: v }) },
                 ],
               },
+              { title: "Text", fields: [{ label: "Color", color: dropsLook?.textColor, standard: DARK_INK, onColor: (c) => setCards({ textColor: c }) }] },
             ]}
           />
         }
@@ -281,6 +292,10 @@ export default function CustomizeTab({
   );
 }
 
+/** The member screens' standard page and text colors. */
+const LIGHT_PAGE = "#E5E5E2";
+const DARK_INK = "#161616";
+
 /** Rendered at a real phone width, then scaled into the card's phone. */
 const SCREEN_W = 375;
 const SCREEN_SCALE = PHONE_W / SCREEN_W;
@@ -290,7 +305,8 @@ function ClaimScreen({ keystone }: { keystone: PlateKeystone }) {
   return (
     <div
       className="pointer-events-none absolute left-0 top-0 origin-top-left overflow-y-auto"
-      style={{ width: SCREEN_W, height: PHONE_H / SCREEN_SCALE, transform: `scale(${SCREEN_SCALE})` }}
+      // A size container, so the artwork's X/Y shift is % of this phone screen.
+      style={{ width: SCREEN_W, height: PHONE_H / SCREEN_SCALE, transform: `scale(${SCREEN_SCALE})`, containerType: "size" }}
       aria-hidden
     >
       <PlateClaim keystone={keystone} {...READY_STATE} onClaim={() => {}} onEnter={() => {}} contained />

@@ -7,7 +7,7 @@ test("keystones without claim styling keep the standard claim screen", () => {
   assert.equal(s.opacity, 100);
   assert.equal(s.saturation, 100);
   assert.equal(s.dim, 0);
-  assert.deepEqual(s.artwork, { size: 100, position: "center", radius: 0, borderWidth: 0, borderColor: "#FFFFFF", shadow: 0 });
+  assert.deepEqual(s.artwork, { size: 50, position: "center", x: 0, y: 0, radius: 0, borderWidth: 0, borderColor: "#FFFFFF", shadow: 0 });
 });
 
 test("older true/false artwork shadows read as strengths", () => {
@@ -17,8 +17,8 @@ test("older true/false artwork shadows read as strengths", () => {
 });
 
 test("claim styling is clamped: opacity, saturation, shadow, border", () => {
-  const c = sanitizeTheme({ claim: { opacity: 150, saturation: -3, artwork: { shadow: 70.4, borderWidth: 30, borderColor: "blue", size: 10 } } }).claim;
-  assert.deepEqual(c, { opacity: 100, saturation: 0, artwork: { size: 50, borderWidth: 12, shadow: 70 } });
+  const c = sanitizeTheme({ claim: { opacity: 150, saturation: -3, artwork: { shadow: 70.4, borderWidth: 30, borderColor: "blue", size: 10, x: -90, y: 12 } } }).claim;
+  assert.deepEqual(c, { opacity: 100, saturation: 0, artwork: { size: 25, x: -40, y: 12, borderWidth: 12, shadow: 70 } });
 });
 
 test("claim screen darkening goes from none up to black", () => {

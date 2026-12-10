@@ -24,6 +24,8 @@ export const CLAIM_LIMITS = {
   saturation: { min: 0, max: 200 },
   textSize: { min: 12, max: 20 },
   dim: { min: 0, max: 100 },
+  x: { min: -40, max: 40 },
+  y: { min: -35, max: 35 },
   alertChars: 80,
   /** Slide button labels (secure, login, vault) sit on one line in the button. */
   labelChars: 32,
@@ -54,6 +56,8 @@ export function claimStyle(c: ClaimStyle = {}) {
     artwork: {
       size: a.size ?? 50,
       position: a.position ?? ("center" as ArtworkPosition),
+      x: a.x ?? 0,
+      y: a.y ?? 0,
       radius: a.radius ?? 0,
       borderWidth: a.borderWidth ?? 0,
       borderColor: a.borderColor ?? "#FFFFFF",
@@ -135,6 +139,8 @@ function claim(v: unknown): ClaimStyle | undefined {
     artwork: compact({
       size: num(c.artwork?.size, L.size),
       position: oneOf(c.artwork?.position, ["top", "center", "bottom"] as const),
+      x: num(c.artwork?.x, L.x),
+      y: num(c.artwork?.y, L.y),
       radius: num(c.artwork?.radius, L.radius),
       borderWidth: num(c.artwork?.borderWidth, L.borderWidth),
       borderColor: hex(c.artwork?.borderColor),

@@ -278,6 +278,10 @@ export interface ClaimStyle {
     /** Width as a share of the claim screen's column, 25–100 (%); 50 when unset. */
     size?: number;
     position?: ArtworkPosition;
+    /** Shift from its standard spot, % of the screen width (negative is left). */
+    x?: number;
+    /** Shift from its standard spot, % of the screen height (negative is up). */
+    y?: number;
     /** Corner radius, 0–48 px. */
     radius?: number;
     /** Border, 0–12 px, in #RRGGBB. */
