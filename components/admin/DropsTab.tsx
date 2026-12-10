@@ -10,6 +10,7 @@ import type { Detail } from "./AdminApp";
 import PhonePreview from "./PhonePreview";
 import { ArrowLeftIcon, ArrowRightIcon, Trash2Icon } from "lucide-react";
 import { DropEditor, DropList } from "./DropEditor";
+import OrderGrid from "./OrderGrid";
 import QrFrontFields, { qrFrontDraft, qrFrontPayload, qrFrontProblem, type QrFrontDraft } from "./QrFrontFields";
 import { consoleDrops, itemDrop } from "@/lib/drops";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -229,6 +230,8 @@ export default function DropsTab({
   // The QR card whose label and front are being edited.
   const [editing, setEditing] = useState<{ src: string; url: string; label: string; front: QrFrontDraft } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  /** The gallery editor: Order (numbered squares, for sequencing) or Layout (rows as members see them). */
+  const [galleryView, setGalleryView] = useState<"order" | "layout">("order");
   const drops = useMemo(() => consoleDrops(keystone), [keystone]);
   /** The drop open in the editor (and marked New in the preview). */
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -364,14 +367,36 @@ export default function DropsTab({
             · {items.length ? `${items.length} item${items.length === 1 ? "" : "s"}${summary ? ` · ${summary}` : ""}` : "no items yet"}
           </span>
         </span>
-        {items.length > 1 && <span className="text-xs text-muted-foreground">Drag beside an item to pair it, or between rows for full width</span>}
+        {items.length > 1 && (
+          <ToggleGroup type="single" variant="outline" size="sm" value={galleryView} onValueChange={(v) => v && setGalleryView(v as "order" | "layout")} aria-label="Gallery view">
+            <ToggleGroupItem value="order">Order</ToggleGroupItem>
+            <ToggleGroupItem value="layout">Layout</ToggleGroupItem>
+          </ToggleGroup>
+        )}
       </div>
+      {items.length > 1 && (
+        <p className="text-xs text-muted-foreground">
+          {galleryView === "order"
+            ? "Members see items in this order, left to right and top to bottom; they pair up in rows. Changing the order resets any rows you set in Layout."
+            : "Rows as members see them: drag beside an item to put it in that row (up to three), or between rows for full width."}
+        </p>
+      )}
       {placeholders && <Notice tone="warn">These are placeholder photos. They&apos;ll be replaced by the first thing you add.</Notice>}
       {error && <Notice tone="bad">{error}</Notice>}
       {items.length === 0 ? (
         <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">Nothing in this drop yet. Upload items above.</p>
       ) : (
-        <ArrangeGrid key={selected.id} items={items} onArrange={arrange} controls={controls} />
+        galleryView === "order" && items.length > 1 ? (
+          <OrderGrid
+            key={selected.id}
+            items={items}
+            onArrange={arrange}
+            onPreview={(item) => setOpen(Math.max(0, previewItems.findIndex((g) => keyOf(g) === keyOf(item))))}
+            onRemove={(item) => remove(keyOf(item))}
+          />
+        ) : (
+          <ArrangeGrid key={selected.id} items={items} onArrange={arrange} controls={controls} />
+        )
       )}
       {editing && (
           <Panel title="QR card" className="border-dashed" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>

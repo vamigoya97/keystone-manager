@@ -161,6 +161,44 @@ export function step(items: GalleryItem[], key: string, dir: -1 | 1): GalleryIte
   return fromRows(rows);
 }
 
+/**
+ * Rows straight from the order: half-width items pair up left to right,
+ * full-width items keep their own row exactly where they are, and a lone
+ * item joins the row before it (a row of three). Nothing moves out of order.
+ */
+export function relayout(items: GalleryItem[]): GalleryItem[] {
+  let run = 0;
+  return items.map((g) => {
+    if (g.wide) {
+      run = 0;
+      return { ...g, sameRow: false };
+    }
+    const out = { ...g, sameRow: run % 2 === 1 };
+    run++;
+    return out;
+  });
+}
+
+/**
+ * Move `keys` (kept in their current order) so the first lands at `index`,
+ * counted in the list without them, then lay the rows out again.
+ */
+export function moveTo(items: GalleryItem[], keys: string[], index: number): GalleryItem[] {
+  const moving = new Set(keys);
+  const picked = items.filter((g) => moving.has(keyOf(g)));
+  const rest = items.filter((g) => !moving.has(keyOf(g)));
+  const at = Math.max(0, Math.min(rest.length, index));
+  return relayout([...rest.slice(0, at), ...picked, ...rest.slice(at)]);
+}
+
+/** Sort by name (file names for uploads, labels for QR codes), numbers in order: IMG_2 before IMG_10. */
+export function sortByName(items: GalleryItem[], dir: 1 | -1 = 1): GalleryItem[] {
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  return relayout([...items].sort((a, b) => dir * collator.compare(a.alt, b.alt)));
+}
+
+export const reverseOrder = (items: GalleryItem[]) => relayout([...items].reverse());
+
 export default function ArrangeGrid({
   items,
   onArrange,
