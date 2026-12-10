@@ -244,9 +244,31 @@ export default function DropsTab({
   };
 
   const keyOf = (g: { key?: string; src: string }) => g.key ?? g.src;
-  /** The whole vault (for the preview), and the selected drop's own items: the grid shows only those. */
-  const all = keystone.gallery;
-  const items = useMemo(() => (selected ? all.filter((g) => itemDrop(g) === selected.id) : []), [all, selected]);
+  /** The saved vault, and the selected drop's own saved items. */
+  const savedAll = keystone.gallery;
+  const savedItems = useMemo(() => (selected ? savedAll.filter((g) => itemDrop(g) === selected.id) : []), [savedAll, selected]);
+  /**
+   * The order being edited, kept here until the drop's Save: nothing is saved or reloaded while
+   * you arrange. Belongs to one drop; uploads and removals since are folded in (new items at the end).
+   */
+  const [orderDraft, setOrderDraft] = useState<{ dropId: string; items: GalleryItem[] } | null>(null);
+  const items = useMemo(() => {
+    if (!orderDraft || orderDraft.dropId !== selected?.id) return savedItems;
+    const fresh = new Map(savedItems.map((g) => [keyOf(g), g]));
+    // Current data (signed URLs, card text) in the draft's order and widths.
+    const kept = orderDraft.items.filter((g) => fresh.has(keyOf(g))).map((g) => ({ ...fresh.get(keyOf(g))!, wide: g.wide, sameRow: g.sameRow }));
+    const known = new Set(kept.map(keyOf));
+    return [...kept, ...savedItems.filter((g) => !known.has(keyOf(g)))];
+  }, [orderDraft, savedItems, selected?.id]);
+  const layoutKey = (list: GalleryItem[]) => list.map((g) => `${keyOf(g)}:${g.wide ? 1 : 0}:${g.sameRow ? 1 : 0}`).join("|");
+  const orderDirty = !!orderDraft && orderDraft.dropId === selected?.id && layoutKey(items) !== layoutKey(savedItems);
+  /** The whole vault with this drop's items in the order being edited (for the preview and the save). */
+  const all = useMemo(() => {
+    if (!orderDirty) return savedAll;
+    const mine = new Set(items.map(keyOf));
+    let k = 0;
+    return savedAll.map((g) => (mine.has(keyOf(g)) ? items[k++] : g));
+  }, [orderDirty, savedAll, items]);
   const placeholders = items.length > 0 && items.every((g) => !g.cid && g.kind !== "qr");
   const counts = useMemo(() => {
     const c = { image: 0, video: 0, audio: 0, qr: 0 };
@@ -280,28 +302,36 @@ export default function DropsTab({
     }
   }
 
-  /**
-   * Save a new arrangement of the selected drop (order and full-width items) from the grid's drag
-   * and drop or arrow buttons. Its items are rearranged within the places they already hold in the
-   * vault, so other drops are untouched.
-   */
-  async function arrange(nextDrop: GalleryItem[]) {
-    const mine = new Set(nextDrop.map(keyOf));
-    let k = 0;
-    const next = all.map((g) => (mine.has(keyOf(g)) ? nextDrop[k++] : g));
-    onChange({ keystone: { ...keystone, gallery: next } });
-    try {
-      await api(`/api/admin/keystones/${keystone.slug}/images`, {
-        method: "PUT",
-        json: { order: next.map(keyOf), wide: next.filter((g) => g.wide).map(keyOf), rows: next.filter((g) => g.sameRow).map(keyOf) },
-      });
-    } catch (e: any) {
-      setError(e.message);
-      onChange();
-    }
+  /** A new arrangement of the selected drop (order and widths), from the grid: kept as a draft until Save. */
+  function arrange(nextDrop: GalleryItem[]) {
+    if (!selected) return;
+    setOrderDraft({ dropId: selected.id, items: nextDrop });
   }
 
-  /** Arrow buttons and the width switch: rearrange, then save. */
+  /**
+   * Save the drop's arrangement (the editor's Save and Commit call this). Its items are rearranged
+   * within the places they already hold in the vault, so other drops are untouched.
+   */
+  async function saveOrder(): Promise<Keystone> {
+    const exp = await api<Keystone>(`/api/admin/keystones/${keystone.slug}/images`, {
+      method: "PUT",
+      json: { order: all.map(keyOf), wide: all.filter((g) => g.wide).map(keyOf), rows: all.filter((g) => g.sameRow).map(keyOf) },
+    });
+    // Together, so the grid goes straight from the draft to the saved order.
+    onChange({ keystone: exp });
+    setOrderDraft(null);
+    return exp;
+  }
+
+  /** Leaving a drop with an unsaved order asks first; returns whether to go on. */
+  function leaveOrder() {
+    if (!orderDirty) return true;
+    if (!confirm("Discard the new order? It hasn't been saved.")) return false;
+    setOrderDraft(null);
+    return true;
+  }
+
+  /** Arrow buttons and the width switch: rearrange (saved with the drop). */
   const rearrange = (next: GalleryItem[] | null) => next && arrange(next);
 
   /** Hover controls on each tile in the grid. */
@@ -374,6 +404,14 @@ export default function DropsTab({
           </ToggleGroup>
         )}
       </div>
+      {orderDirty && (
+        <Notice tone="warn">
+          New order not saved yet: Save the drop below to keep it.{" "}
+          <button type="button" className="underline underline-offset-4" onClick={() => setOrderDraft(null)}>
+            Discard
+          </button>
+        </Notice>
+      )}
       {items.length > 1 && (
         <p className="text-xs text-muted-foreground">
           {galleryView === "order"
@@ -432,7 +470,7 @@ export default function DropsTab({
     <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
       {/* ── Content ── */}
       <div className="min-w-0 space-y-4">
-        <DropList keystone={keystone} drops={drops} selected={selected?.id ?? null} onSelect={setSelectedId} onSaved={saved} />
+        <DropList keystone={keystone} drops={drops} selected={selected?.id ?? null} onSelect={(id) => id !== selected?.id && leaveOrder() && setSelectedId(id)} onSaved={saved} />
 
         {selected && (
           <DropEditor
@@ -442,6 +480,8 @@ export default function DropsTab({
             drop={selected}
             members={detail.members}
             gallery={gallery}
+            orderDirty={orderDirty}
+            onSaveOrder={saveOrder}
             onSaved={saved}
             onDeleted={(exp) => {
               setSelectedId(null);
@@ -476,6 +516,7 @@ export default function DropsTab({
                 items={all}
                 newDrops={newDrops}
                 onOpen={(id) => {
+                  if (id !== selected?.id && !leaveOrder()) return;
                   setSelectedId(id);
                   setScreen("drop");
                 }}

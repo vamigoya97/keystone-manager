@@ -161,12 +161,17 @@ export function DropEditor({
   onSaved,
   onDeleted,
   gallery,
+  orderDirty = false,
+  onSaveOrder,
 }: {
   keystone: Keystone;
   drop: Drop;
   members: Member[];
   /** This drop's gallery grid, shown after Upload items. */
   gallery?: React.ReactNode;
+  /** The gallery's order was changed and isn't saved yet: Save (and Commit) save it too. */
+  orderDirty?: boolean;
+  onSaveOrder?: () => Promise<Keystone>;
   onSaved: (exp: Keystone) => void;
   onDeleted: (exp: Keystone) => void;
 }) {
@@ -206,13 +211,15 @@ export function DropEditor({
     // The time only changes when it's (re)scheduled, a scheduled drop goes out now, or a draft is saved.
     ...(timing === "later" || isDraft || scheduled ? { sendAt } : {}),
   };
-  const dirty =
+  const fieldsDirty =
     title.trim() !== (drop.title ?? "") ||
     note.trim() !== (drop.note ?? "") ||
     (audience === "chosen") !== !!drop.members ||
     (audience === "chosen" && [...chosen].sort().join() !== [...(drop.members ?? [])].sort().join()) ||
     (timing === "later") !== scheduled ||
     (timing === "later" && Math.floor(Date.parse(when) / 60_000) !== Math.floor(Date.parse(drop.sendAt) / 60_000));
+
+  const dirty = fieldsDirty || orderDirty;
 
   const problem =
     audience === "chosen" && chosen.size === 0
@@ -317,9 +324,15 @@ export function DropEditor({
       onSaved(await patch({ banner: m ?? null }));
     });
 
+  /** The gallery's new order first (if any), then the form. */
+  const saveOrder = async () => {
+    if (orderDirty && onSaveOrder) await onSaveOrder();
+  };
+
   const save = () =>
     run("Saving…", async () => {
-      onSaved(await patch(fields));
+      await saveOrder();
+      if (fieldsDirty || isDraft) onSaved(await patch(fields));
       return isDraft ? "Draft saved. Members see nothing until you commit it." : "Saved. Members see the change now.";
     });
 
@@ -329,6 +342,7 @@ export function DropEditor({
     const at = timing === "later" && sendAt ? `on ${formatDropTime(sendAt)}` : "now";
     if (!confirm(`Commit ${title.trim() ? `“${title.trim()}”` : "this drop"}? ${items.length} item${items.length === 1 ? "" : "s"} go out to ${who} ${at}.`)) return;
     run("Committing…", async () => {
+      await saveOrder();
       onSaved(await patch({ ...fields, commit: true }));
       return timing === "later" && sendAt ? `Committed. It goes out ${formatDropTime(sendAt)}.` : "Committed. It's in members' vaults now.";
     });
