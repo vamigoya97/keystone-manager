@@ -120,6 +120,20 @@ async function renameKeystone(slug: string): Promise<Keystone> {
   });
 }
 
+async function deleteKeystone(slug: string): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${SLUG_LOCK})`);
+    const row = await findRow(tx, slug, true);
+    if (!row) throw new Error("Keystone not found");
+    await tx.delete(members).where(eq(members.keystoneId, row.id));
+    await tx
+      .update(itemBatches)
+      .set({ tokens: sql`array_remove(${itemBatches.tokens}, ${row.slug})` })
+      .where(sql`${row.slug} = any(${itemBatches.tokens})`);
+    await tx.delete(keystones).where(eq(keystones.id, row.id));
+  });
+}
+
 async function updateKeystone(slug: string, fn: (exp: Keystone) => void): Promise<Keystone> {
   return getDb().transaction(async (tx) => {
     const row = await findRow(tx, slug, true);
@@ -366,6 +380,7 @@ export const postgresStore: Store = {
   createKeystone,
   renameKeystone,
   updateKeystone,
+  deleteKeystone,
   listMembers,
   findMember,
   upsertMember,

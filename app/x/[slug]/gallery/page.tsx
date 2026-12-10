@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { toPublic } from "@/lib/keystones";
-import { getKeystone } from "@/lib/store";
+import { getMemberKeystone } from "@/lib/store";
 import Gallery from "@/components/nfc/Gallery";
 
 export async function generateMetadata({
@@ -9,7 +9,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const keystone = await getKeystone((await params).slug);
+  const keystone = await getMemberKeystone((await params).slug);
   return { title: keystone ? `${keystone.name} · Gallery` : "Not found" };
 }
 
@@ -20,7 +20,7 @@ export default async function GalleryPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const keystone = await getKeystone(slug);
+  const keystone = await getMemberKeystone(slug);
   if (!keystone) notFound();
   if (keystone.slug !== slug) redirect(`/x/${keystone.slug}/gallery`);
 

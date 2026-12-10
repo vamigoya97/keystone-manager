@@ -173,6 +173,24 @@ function suite(name: string, getStore: () => Promise<Store>, cleanup: () => Prom
       await assert.rejects(s.createKeystone(keystone("t-alpha")), /already exists/);
     });
 
+    test("delete: record, members and item links go; slugs free up; archived flag round-trips", async () => {
+      await s.createKeystone(keystone("t-doomed"));
+      await s.upsertMember(member("t-doomed", 90));
+      await s.updateItemBatch("t-batch", (b) => b.tokens.push("t-doomed"));
+      await s.updateKeystone("t-doomed", (e) => (e.archivedAt = "2026-12-09T00:00:00.000Z"));
+      assert.equal((await s.getKeystone("t-doomed"))?.archivedAt, "2026-12-09T00:00:00.000Z");
+
+      await s.deleteKeystone("t-doomed");
+      assert.equal(await s.getKeystone("t-doomed"), undefined);
+      assert.deepEqual(await s.listMembers("t-doomed"), []);
+      assert.ok(!(await s.getItemBatch("t-batch"))?.tokens.includes("t-doomed"));
+      await assert.rejects(s.deleteKeystone("t-doomed"), /not found/);
+      // The slug can be used again, and starts with no members.
+      await s.createKeystone(keystone("t-doomed"));
+      assert.deepEqual(await s.listMembers("t-doomed"), []);
+      await s.deleteKeystone("t-doomed");
+    });
+
     test("chip counters: higher passes, same or lower is a replay, 10 taps at once let exactly one through", async () => {
       await s.recordChipCounter("t-scope", "UID1", 5);
       await s.recordChipCounter("t-scope", "UID1", 6);

@@ -3,7 +3,7 @@ import { getUser, handleAuthError } from "@/lib/auth";
 import { checkAccess } from "@/lib/access";
 import { mintTo } from "@/lib/chain";
 import { keystoneSigner } from "@/lib/signer";
-import { ClaimBusyError, findMember, getKeystone, upsertMember, canonicalSlug, withClaimLock } from "@/lib/store";
+import { ClaimBusyError, findMember, getMemberKeystone, upsertMember, canonicalSlug, withClaimLock } from "@/lib/store";
 import { getTapSession } from "@/lib/tap";
 
 /**
@@ -23,7 +23,7 @@ import { getTapSession } from "@/lib/tap";
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const slug = await canonicalSlug((await params).slug);
-    const exp = await getKeystone(slug);
+    const exp = await getMemberKeystone(slug);
     if (!exp) return Response.json({ error: "Unknown keystone" }, { status: 404 });
 
     const tap = await getTapSession(exp);

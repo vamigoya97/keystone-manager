@@ -214,6 +214,13 @@ export interface Keystone {
   theme?: KeystoneTheme;
   /** Media drops pushed into the vault, oldest first. Operator-only; members get MemberDrop. */
   drops?: Drop[];
+  /**
+   * When an operator archived it (ISO). Archived keystones stay in the console, can be
+   * restored or deleted, and are hidden from members: their pages 404 and taps can't claim.
+   */
+  archivedAt?: string;
+  /** Burns and the contract handover done while deleting it, so a retry picks up where it left off. */
+  retired?: { burned: number; renounceTx?: string };
 }
 
 export type ChipSecurity = "static" | "ntag424";

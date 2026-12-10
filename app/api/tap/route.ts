@@ -1,4 +1,4 @@
-import { getKeystone } from "@/lib/store";
+import { getMemberKeystone } from "@/lib/store";
 import { setTapSession, verifyTapRequest, type TapParams } from "@/lib/tap";
 
 /**
@@ -10,7 +10,7 @@ import { setTapSession, verifyTapRequest, type TapParams } from "@/lib/tap";
  */
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as TapParams & { slug?: string };
-  const exp = body.slug ? await getKeystone(body.slug) : undefined;
+  const exp = body.slug ? await getMemberKeystone(body.slug) : undefined;
   if (!exp) return Response.json({ error: "Unknown item" }, { status: 404 });
 
   const verdict = await verifyTapRequest(exp, body);

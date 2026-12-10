@@ -157,6 +157,16 @@ export function updateKeystone(
   });
 }
 
+export function deleteKeystone(slug: string): Promise<void> {
+  return mutate((d) => {
+    const exp = findKeystone(d, slug);
+    if (!exp) throw new Error("Keystone not found");
+    d.keystones = d.keystones.filter((e) => e !== exp);
+    d.members = d.members.filter((m) => m.slug !== exp.slug);
+    for (const b of d.itemBatches) b.tokens = b.tokens.filter((t) => t !== exp.slug);
+  });
+}
+
 // ── Members ────────────────────────────────────────────────────
 
 export async function listMembers(slug: string): Promise<Member[]> {
@@ -291,6 +301,7 @@ export const jsonStore: Store = {
   createKeystone,
   renameKeystone,
   updateKeystone,
+  deleteKeystone,
   listMembers,
   findMember,
   upsertMember,

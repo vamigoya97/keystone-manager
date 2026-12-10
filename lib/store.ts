@@ -20,6 +20,12 @@ export const canonicalSlug: Store["canonicalSlug"] = (slug) => store().canonical
 export const createKeystone: Store["createKeystone"] = (exp) => store().createKeystone(exp);
 export const renameKeystone: Store["renameKeystone"] = (slug) => store().renameKeystone(slug);
 export const updateKeystone: Store["updateKeystone"] = (slug, fn) => store().updateKeystone(slug, fn);
+/** For members' pages and claims: archived keystones count as missing. */
+export async function getMemberKeystone(slug: string) {
+  const exp = await getKeystone(slug);
+  return exp && !exp.archivedAt ? exp : undefined;
+}
+export const deleteKeystone: Store["deleteKeystone"] = (slug) => store().deleteKeystone(slug);
 
 export const listMembers: Store["listMembers"] = (slug) => store().listMembers(slug);
 export const findMember: Store["findMember"] = (slug, match) => store().findMember(slug, match);

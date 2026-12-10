@@ -1,5 +1,5 @@
 import { formatDates, itemChipId } from "@/lib/keystones";
-import { getKeystone, getItemBatch, getOperator } from "@/lib/store";
+import { getMemberKeystone, getItemBatch, getOperator } from "@/lib/store";
 import { setTapSession, verifyItemTap, type TapParams } from "@/lib/tap";
 
 /**
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (!verdict.ok) return Response.json({ error: verdict.error }, { status: verdict.status });
 
   // Same-operator tokens only, even if the batch was edited by hand.
-  const tokens = (await Promise.all(batch.tokens.map((slug) => getKeystone(slug)))).filter(
+  const tokens = (await Promise.all(batch.tokens.map((slug) => getMemberKeystone(slug)))).filter(
     (e): e is NonNullable<typeof e> => !!e && e.operatorId === batch.operatorId
   );
   if (tokens.length === 0) return Response.json({ error: "This item doesn't unlock anything yet" }, { status: 409 });

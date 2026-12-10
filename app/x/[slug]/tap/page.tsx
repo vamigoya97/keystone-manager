@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { toPublic } from "@/lib/keystones";
-import { getKeystone } from "@/lib/store";
+import { getMemberKeystone } from "@/lib/store";
 import TokenClaim from "@/components/nfc/TokenClaim";
 
 export const metadata: Metadata = { title: "Secure keystone" };
@@ -24,7 +24,7 @@ export default async function TapPage({
 }) {
   const { slug } = await params;
   const { c, s, picc_data, cmac } = await searchParams;
-  const keystone = await getKeystone(slug);
+  const keystone = await getMemberKeystone(slug);
   if (!keystone) notFound();
   if (keystone.slug !== slug) {
     const query = new URLSearchParams(

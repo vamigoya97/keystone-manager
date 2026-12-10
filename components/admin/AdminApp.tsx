@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { Button, ConsoleRoot, Field, Notice, TabBar, shortAddr, useAdminApi } from "./ui";
+import { Badge, Button, ConsoleRoot, Field, Notice, TabBar, shortAddr, useAdminApi } from "./ui";
 import DropsTab from "./DropsTab";
 import MembersTab from "./MembersTab";
 import DetailsTab from "./DetailsTab";
@@ -28,6 +28,7 @@ import ItemsTab from "./ItemsTab";
 import OperatorPanel, { PhaseBadge, newestFirst, type AdminKeystone } from "./OperatorPanel";
 import OperatorAppearance from "./OperatorAppearance";
 import { OperatorWalletsMenu, type OperatorWalletMap } from "./OperatorWallets";
+import { ArchivedNotice, DeleteKeystone, KeystoneActions } from "./KeystoneLifecycle";
 
 export type Detail = {
   keystone: Keystone;
@@ -129,6 +130,7 @@ export function OperatorConsole({
   const [tab, setTab] = useState<Tab>("Details");
   const [creating, setCreating] = useState(false);
   const [addingOperator, setAddingOperator] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const loaded = useRef(false);
 
   const loadOverview = useCallback(async () => {
@@ -180,7 +182,7 @@ export function OperatorConsole({
     try {
       localStorage.setItem(OPERATOR_KEY, operatorId);
     } catch {}
-    setSelected((s) => (s && operatorTokens.some((e) => e.slug === s) ? s : operatorTokens[0]?.slug ?? null));
+    setSelected((s) => (s && operatorTokens.some((e) => e.slug === s) ? s : (operatorTokens.find((e) => !e.archivedAt) ?? operatorTokens[0])?.slug ?? null));
   }, [operatorId, operatorTokens]);
 
   useEffect(() => {
@@ -209,6 +211,14 @@ export function OperatorConsole({
 
 
   const current = operatorTokens.find((e) => e.slug === selected);
+  const setArchived = async (archived: boolean) => {
+    if (!current) return;
+    try {
+      onChange({ keystone: await api<Keystone>(`/api/admin/keystones/${current.slug}`, { method: "PATCH", json: { archived } }) });
+    } catch (e: any) {
+      setGateError({ status: e.status, message: e.message });
+    }
+  };
 
   // ── Console ───────────────────────────────────────────────────
   return (
@@ -276,7 +286,8 @@ export function OperatorConsole({
                     <div className="text-sm text-muted-foreground">{operator.name}</div>
                     <div className="mt-1 flex items-center gap-2">
                       <h1 className="text-2xl font-semibold tracking-tight">{current.name}</h1>
-                      {current.phase && <PhaseBadge phase={current.phase} />}
+                      {current.archivedAt ? <Badge>Archived</Badge> : current.phase && <PhaseBadge phase={current.phase} />}
+                      <KeystoneActions keystone={current} onChanged={(keystone) => onChange({ keystone })} onDelete={() => setDeleting(true)} />
                     </div>
                     <a
                       href={`/x/${current.slug}`}
@@ -290,6 +301,8 @@ export function OperatorConsole({
                   </div>
                   <TabBar tabs={TABS} value={tab} onChange={setTab} />
                 </div>
+
+                {current.archivedAt && <ArchivedNotice keystone={current} onRestore={() => setArchived(false)} onDelete={() => setDeleting(true)} />}
 
                 {!detail ? (
                   <div className="flex h-64 items-center justify-center rounded-xl border text-muted-foreground"><GlowBars /></div>
@@ -312,7 +325,7 @@ export function OperatorConsole({
                 ) : (
                   <>
                     <CustomizeTab key={detail.keystone.slug} detail={detail} onChange={onChange} />
-                    {/* Under the keystone's minting states: the operator's two member pages. */}
+                    {/* Under the keystone's screens: the operator's two member pages. */}
                     <section aria-labelledby="operator-appearance-heading" className="mt-10 border-t pt-8">
                       <h2 id="operator-appearance-heading" className="text-lg font-semibold tracking-tight">{operator.name} · member pages</h2>
                       <p className="mt-1 text-sm text-muted-foreground">Main Menu and My Keystones. These apply to all of {operator.name}&apos;s keystones, not just this one.</p>
@@ -344,6 +357,20 @@ export function OperatorConsole({
               setSelected(slug);
               setTab("Details");
             });
+          }}
+        />
+      )}
+
+      {deleting && current && (
+        <DeleteKeystone
+          keystone={current}
+          memberCount={detail?.members.length ?? current.memberCount}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => {
+            setDeleting(false);
+            setSelected(null);
+            setDetail(null);
+            loadOverview();
           }}
         />
       )}

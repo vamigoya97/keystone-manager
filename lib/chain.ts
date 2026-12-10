@@ -258,3 +258,38 @@ export async function tokenStats(token: TokenConfig) {
   };
 }
 
+
+// ── Retiring a pass (deleting its keystone) ─────────────────────
+
+/**
+ * The live token ids of a KeystonePass (ids start at 1; burned ones are skipped),
+ * plus who owns the contract. Reads ids in multicall pages until totalSupply are found.
+ */
+export async function passHoldings(network: NetworkId, address: Address) {
+  const publicClient = await reader(network);
+  const read = (functionName: "totalSupply" | "owner") => publicClient.readContract({ address, abi: passAbi, functionName });
+  const [supply, owner] = await Promise.all([read("totalSupply"), read("owner")]);
+  const total = Number(supply as bigint);
+  const ids: bigint[] = [];
+  const PAGE = 200;
+  // Burned tokens leave gaps, so keep paging until every live one is found (capped).
+  for (let start = 1; ids.length < total && start < 20_000; start += PAGE) {
+    const page = Array.from({ length: PAGE }, (_, i) => BigInt(start + i));
+    const owners = await publicClient.multicall({
+      contracts: page.map((id) => ({ address, abi: erc721Abi, functionName: "ownerOf" as const, args: [id] as const })),
+      allowFailure: true,
+    });
+    ids.push(...page.filter((_, i) => owners[i].status === "success"));
+  }
+  return { ids, total, owner: owner as Address };
+}
+
+/** Operator burn of one keystone (the contract owner may burn any token). */
+export async function burnPass(signer: Signer, address: Address, tokenId: bigint) {
+  return passWrite(signer, address, "burn", [tokenId]);
+}
+
+/** Give up ownership for good: nobody can mint, burn or change the contract again. */
+export async function renouncePass(signer: Signer, address: Address) {
+  return passWrite(signer, address, "renounceOwnership", []);
+}

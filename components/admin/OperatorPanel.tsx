@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import { Fragment } from "react";
 import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { formatDates, type Keystone, type KeystonePhase, type Operator } from "@/lib/keystones";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,8 @@ function KeystonePicker({
   onAdd: () => void;
 }) {
   const current = keystones.find((k) => k.slug === value);
+  const active = keystones.filter((k) => !k.archivedAt);
+  const archived = keystones.filter((k) => k.archivedAt);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -94,8 +97,11 @@ function KeystonePicker({
           {keystones.length === 0 ? (
             <p className="px-2 py-3 text-sm text-muted-foreground">{operatorName} hasn&apos;t issued a keystone yet.</p>
           ) : (
-            keystones.map((k) => (
-              <DropdownMenuItem key={k.slug} onSelect={() => onChange(k.slug)} className="gap-3">
+            // Archived ones last, under their own label.
+            [...active, ...archived].map((k, i) => (
+              <Fragment key={k.slug}>
+              {i === active.length && <DropdownMenuLabel className="mt-1 text-xs font-normal text-muted-foreground">Archived</DropdownMenuLabel>}
+              <DropdownMenuItem onSelect={() => onChange(k.slug)} className={cn("gap-3", k.archivedAt && "opacity-70")}>
                 <Thumb keystone={k} className="size-8 rounded-md" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{k.name}</span>
@@ -103,9 +109,10 @@ function KeystonePicker({
                     {[formatDates(k), k.token.address ? `${k.memberCount} members` : "No contract"].filter(Boolean).join(" · ")}
                   </span>
                 </span>
-                {k.phase && k.phase !== "past" && <PhaseBadge phase={k.phase} />}
+                {!k.archivedAt && k.phase && k.phase !== "past" && <PhaseBadge phase={k.phase} />}
                 {k.slug === value && <CheckIcon />}
               </DropdownMenuItem>
+              </Fragment>
             ))
           )}
         </div>

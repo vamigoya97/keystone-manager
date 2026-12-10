@@ -29,6 +29,11 @@ export interface Store {
   renameKeystone(slug: string): Promise<Keystone>;
   /** Edit one keystone; `fn` changes it in place. No other edit to it runs at the same time. */
   updateKeystone(slug: string, fn: (exp: Keystone) => void): Promise<Keystone>;
+  /**
+   * Remove a keystone for good: its record, its members, and its slug from every item batch.
+   * Its slugs become free for a new keystone. Nothing on chain changes.
+   */
+  deleteKeystone(slug: string): Promise<void>;
 
   listMembers(slug: string): Promise<Member[]>;
   findMember(slug: string, match: { address?: string; chipId?: string; privyUserId?: string }): Promise<Member | undefined>;

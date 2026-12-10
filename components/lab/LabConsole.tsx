@@ -25,6 +25,18 @@ export default function LabConsole({ data }: { data: LabConsoleData }) {
         const slug = path.match(/^\/api\/admin\/keystones\/([^/?]+)$/)?.[1];
         if (slug && data.details[slug]) return structuredClone(data.details[slug]) as T;
       }
+      // The delete dialog's contract check is a read: answer it with a sample.
+      if (method === "GET" && /\/retire$/.test(path)) return { onchain: true, total: 3, owned: true, done: false } as T;
+      // Archive and restore are answered in memory, so the archived state can be previewed; nothing is saved.
+      const archiving = path.match(/^\/api\/admin\/keystones\/([^/?]+)$/)?.[1];
+      const body = init.json as { archived?: unknown } | undefined;
+      if (method === "PATCH" && archiving && data.details[archiving] && body && Object.keys(body).length === 1 && typeof body.archived === "boolean") {
+        const archivedAt = body.archived ? new Date().toISOString() : undefined;
+        const detail = data.details[archiving];
+        detail.keystone = { ...detail.keystone, archivedAt };
+        data.overview.keystones = data.overview.keystones.map((k) => (k.slug === archiving ? { ...k, archivedAt } : k));
+        return structuredClone(detail.keystone) as T;
+      }
       // The deploy form's gas estimate is a read: answer it with a sample.
       if (method === "POST" && /\/deploy$/.test(path) && (init.json as { estimateOnly?: boolean } | undefined)?.estimateOnly) {
         return { estimate: { gas: "1850000", costEth: "0.0000096", affordable: true } } as T;

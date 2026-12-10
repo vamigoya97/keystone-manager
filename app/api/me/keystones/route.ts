@@ -36,7 +36,7 @@ export async function GET(req: Request) {
       toView(exp, operators.get(exp.operatorId), member, status);
 
     const rows = await Promise.all(
-      (await listKeystones()).map(async (exp) => {
+      (await listKeystones()).filter((exp) => !exp.archivedAt).map(async (exp) => {
         const member = await findUserMember(exp.slug, user);
         if (member?.revoked) return view(exp, member, "revoked");
 

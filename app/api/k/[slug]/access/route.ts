@@ -2,7 +2,7 @@ import { getUser, handleAuthError } from "@/lib/auth";
 import { checkAccess, findUserMember } from "@/lib/access";
 import { memberVault } from "@/lib/drops";
 import { resolveGallery } from "@/lib/pinata/private";
-import { getKeystone } from "@/lib/store";
+import { getMemberKeystone } from "@/lib/store";
 
 /**
  * GET /api/k/:slug/access   (Authorization: Bearer <privy token>)
@@ -14,7 +14,7 @@ import { getKeystone } from "@/lib/store";
  */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
-    const exp = await getKeystone((await params).slug);
+    const exp = await getMemberKeystone((await params).slug);
     if (!exp) return Response.json({ error: "Unknown keystone" }, { status: 404 });
 
     const user = await getUser(req);

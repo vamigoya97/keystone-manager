@@ -4,9 +4,9 @@ import { tokenStats } from "@/lib/chain";
 import { DATE_RE } from "@/lib/keystones";
 import { keystonePassContent } from "@/lib/passContent";
 import { PASS_LIMITS, cleanTraits } from "@/lib/passMetadata";
-import { resolveGallery } from "@/lib/pinata/private";
+import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
 import { sanitizeTheme } from "@/lib/theme";
-import { canonicalSlug, getKeystone, getOperator, listMembers, renameKeystone, updateKeystone } from "@/lib/store";
+import { canonicalSlug, deleteKeystone, getKeystone, getOperator, listMembers, renameKeystone, updateKeystone } from "@/lib/store";
 import { NETWORKS, deployableNetworks, isNetworkId, tokenNetwork, type NetworkId } from "@/lib/networks";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -119,6 +119,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
         e.tokenVideoCid = undefined;
       }
       if (body.chipSecurity) e.chipSecurity = body.chipSecurity;
+      // Archive hides it from members (pages and claims); restore brings it back as it was.
+      if (body.archived === true && !e.archivedAt) e.archivedAt = new Date().toISOString();
+      if (body.archived === false) e.archivedAt = undefined;
       // Replaces the whole theme; unknown keys and invalid values are dropped.
       if (body.theme !== undefined) e.theme = sanitizeTheme(body.theme);
       if (token) {
@@ -134,6 +137,37 @@ export async function PATCH(req: Request, { params }: Ctx) {
       }
     });
     return Response.json(renamed ? await renameKeystone(updated.slug) : updated);
+  } catch (err) {
+    return handleAuthError(err);
+  }
+}
+
+/**
+ * DELETE → remove an archived keystone for good: its record, members, item links and
+ * private vault files. A contract deployed from the console must be retired first
+ * (./retire burns every keystone and gives up ownership) unless `?keepContract=1`,
+ * which leaves the contract and its holders' tokens on chain as they are.
+ */
+export async function DELETE(req: Request, { params }: Ctx) {
+  try {
+    const slug = await canonicalSlug((await params).slug);
+    await requireKeystoneOperator(req, slug);
+    const exp = await getKeystone(slug);
+    if (!exp) return Response.json({ error: "Not found" }, { status: 404 });
+    if (!exp.archivedAt) return Response.json({ error: "Archive the keystone before deleting it" }, { status: 409 });
+
+    const keepContract = new URL(req.url).searchParams.get("keepContract") === "1";
+    const consolePass = !!exp.token.address && exp.token.standard === "erc721" && !!exp.token.deployTx;
+    if (consolePass && !keepContract && !exp.retired?.renounceTx) {
+      return Response.json({ error: "Burn the keystones and close the contract first, or keep the contract" }, { status: 409 });
+    }
+
+    await deleteKeystone(slug);
+    // Private vault files go too (best effort); public IPFS pins can't be recalled.
+    await Promise.all(
+      exp.gallery.filter((g) => g.private && g.pinataId).map((g) => deletePrivate(g.pinataId!, g.cid).catch(() => {}))
+    );
+    return Response.json({ deleted: slug });
   } catch (err) {
     return handleAuthError(err);
   }
