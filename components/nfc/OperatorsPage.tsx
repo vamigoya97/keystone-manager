@@ -27,7 +27,8 @@ const SLOT = 80;
 /**
  * Same view in the member site and the development lab. No public operator directory.
  * The operators' round icons in a row at the bottom: scroll it sideways and the one in
- * the middle shows its background behind; tap an icon to open that operator's keystones.
+ * the middle shows its background behind. Only the middle icon opens its operator's
+ * keystones; tapping another brings it to the middle.
  */
 export function OperatorsView({ keystones, background, selected, state, error, onSignIn, contained = false }: { keystones: MemberKeystone[]; background?: ThemeMedia; /** Operator id to open on, e.g. when coming back from its page. */ selected?: string; state: "ready" | "loading" | "signed-out"; error?: string | null; onSignIn?: () => void; contained?: boolean }) {
   const groups = groupOperators(keystones).filter((g) => g.active.length > 0);
@@ -44,16 +45,35 @@ export function OperatorsView({ keystones, background, selected, state, error, o
   // The row scrolls with one icon in the middle: that one is picked. It opens centred on
   // the picked operator (e.g. coming back from its page).
   const row = useRef<HTMLDivElement>(null);
+  const icons = useRef<(HTMLElement | null)[]>([]);
   const placed = useRef(false);
-  useEffect(() => {
+  const centre = (i: number, behavior: ScrollBehavior) => {
     const el = row.current;
-    if (!el || !ready || placed.current) return;
+    const icon = icons.current[i];
+    if (el && icon) el.scrollTo({ left: icon.offsetLeft + icon.offsetWidth / 2 - el.clientWidth / 2, behavior });
+  };
+  useEffect(() => {
+    if (!ready || placed.current || !row.current) return;
     placed.current = true;
-    el.scrollTo({ left: index * SLOT, behavior: "instant" });
+    centre(index, "instant");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, ready]);
 
-  function onRowScroll(e: React.UIEvent<HTMLDivElement>) {
-    const at = Math.min(groups.length - 1, Math.max(0, Math.round(e.currentTarget.scrollLeft / SLOT)));
+  // The icon nearest the row's middle is the picked one (measured, so sizes and spacers can change).
+  function onRowScroll() {
+    const el = row.current;
+    if (!el) return;
+    const mid = el.scrollLeft + el.clientWidth / 2;
+    let at = 0;
+    let best = Infinity;
+    icons.current.forEach((icon, i) => {
+      if (!icon) return;
+      const d = Math.abs(icon.offsetLeft + icon.offsetWidth / 2 - mid);
+      if (d < best) {
+        best = d;
+        at = i;
+      }
+    });
     if (groups[at] && groups[at].operator.id !== current?.operator.id) setPickedId(groups[at].operator.id);
   }
 
@@ -73,41 +93,57 @@ export function OperatorsView({ keystones, background, selected, state, error, o
             <div
               ref={row}
               onScroll={onRowScroll}
-              className="flex snap-x snap-mandatory items-center overflow-x-auto overscroll-x-contain py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              // Room either side so the first and last icons can reach the middle.
-              style={{ paddingInline: `calc(50% - ${SLOT / 2}px)` }}
+              className="relative flex snap-x snap-mandatory items-center overflow-x-auto overscroll-x-contain py-4 [scrollbar-width:none] [touch-action:pan-x] [&::-webkit-scrollbar]:hidden"
             >
+              {/* Spacers either side (not padding, which Safari drops at the end) let the first and last icons reach the middle. */}
+              <span aria-hidden className="shrink-0" style={{ width: `calc(50% - ${SLOT / 2}px)` }} />
               {groups.map(({ operator, active }, i) => {
                 const on = i === index;
                 const s = menuStyle(operator.appearance?.menuStyle);
-                return (
+                const icon = (
+                  // The operator's icon look (Appearance): corner radius, border and shadow.
+                  <span
+                    className={`flex items-center justify-center overflow-hidden bg-white/10 transition-[width,height,opacity] duration-200 ease-out motion-reduce:transition-none ${on ? "text-[24px] opacity-100" : "text-[18px] opacity-60"}`}
+                    style={{
+                      width: on ? ICON_ON : ICON_OFF,
+                      height: on ? ICON_ON : ICON_OFF,
+                      borderRadius: `${s.iconRadius}%`,
+                      border: borderCss(s.iconBorderWidth, s.iconBorderColor),
+                      boxShadow: iconShadow(s.iconShadow, 0.35),
+                    }}
+                  >
+                    {operator.appearance?.icon ? <MediaView media={operator.appearance.icon} className="h-full w-full object-cover" /> : operator.name.charAt(0).toUpperCase()}
+                  </span>
+                );
+                const slot = "relative grid shrink-0 snap-center place-items-center text-inherit hover:no-underline focus-visible:outline-offset-2";
+                // Only the middle icon opens its operator, and only it carries the tap cue.
+                return on ? (
                   <Link
                     key={operator.id}
+                    ref={(el) => { icons.current[i] = el; }}
                     href={`/ko/${encodeURIComponent(operator.id)}`}
                     aria-label={`${operator.name}, ${active.length} keystone${active.length === 1 ? "" : "s"}`}
-                    aria-current={on ? "true" : undefined}
-                    // Keyboard: focusing an icon brings it to the middle (and its background with it).
-                    onFocus={(e) => e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" })}
                     onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; }}
-                    className="tap-cue relative grid shrink-0 snap-center place-items-center text-inherit hover:no-underline focus-visible:outline-offset-2"
-                    style={{ width: SLOT, height: SLOT, animationDelay: `${(i % 4) * 0.4}s` }}
+                    className={`tap-cue ${slot}`}
+                    style={{ width: SLOT, height: SLOT }}
                   >
-                    {/* The operator's icon look (Appearance): corner radius, border and shadow. */}
-                    <span
-                      className={`flex items-center justify-center overflow-hidden bg-white/10 transition-[width,height,opacity] duration-200 ease-out motion-reduce:transition-none ${on ? "text-[24px] opacity-100" : "text-[18px] opacity-70"}`}
-                      style={{
-                        width: on ? ICON_ON : ICON_OFF,
-                        height: on ? ICON_ON : ICON_OFF,
-                        borderRadius: `${s.iconRadius}%`,
-                        border: borderCss(s.iconBorderWidth, s.iconBorderColor),
-                        boxShadow: iconShadow(s.iconShadow, 0.35),
-                      }}
-                    >
-                      {operator.appearance?.icon ? <MediaView media={operator.appearance.icon} className="h-full w-full object-cover" /> : operator.name.charAt(0).toUpperCase()}
-                    </span>
+                    {icon}
                   </Link>
+                ) : (
+                  <button
+                    key={operator.id}
+                    ref={(el) => { icons.current[i] = el; }}
+                    type="button"
+                    aria-label={`Show ${operator.name}`}
+                    onClick={() => centre(i, "smooth")}
+                    className={slot}
+                    style={{ width: SLOT, height: SLOT }}
+                  >
+                    {icon}
+                  </button>
                 );
               })}
+              <span aria-hidden className="shrink-0" style={{ width: `calc(50% - ${SLOT / 2}px)` }} />
             </div>
           </nav>
         </>

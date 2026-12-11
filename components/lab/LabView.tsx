@@ -51,7 +51,7 @@ export default function LabView({
   /** The keystone's media drops (their items are in `items`); without any, the lab makes a sample one. */
   drops?: MemberDrop[];
   held: MemberKeystone[];
-  /** Show the claim motion set (film grain, artwork press, and ripple). */
+  /** Show the claim motion set (film grain and artwork press). */
   motion: boolean;
 }) {
   const router = useRouter();

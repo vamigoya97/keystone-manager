@@ -260,7 +260,7 @@ export function PlateClaim({
   contained?: boolean;
   /**
    * The motion set (design lab): film grain before alignment and an artwork
-   * press and ripple when the diamond is tapped.
+   * press when the diamond is tapped.
    */
   motion?: boolean;
 }) {
@@ -349,9 +349,6 @@ export function PlateClaim({
         </div>
         {/* The orb, bottom left: solid while aligning, dashed once signed in, then slid to the right to enter. */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto flex max-w-xl items-center gap-3 pr-5 pl-[max(12px,env(safe-area-inset-left))] pb-[max(24px,calc(env(safe-area-inset-bottom)+16px))]">
-          {press > 0 && motionSet && (
-            <span key={press} aria-hidden className="plate-ripple motion-reduce:hidden" style={{ left: 16, bottom: 18 }} />
-          )}
           {enterable ? (
             <OrbSlider label={t.enterButton} onEnter={onEnter} />
           ) : (
