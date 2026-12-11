@@ -497,12 +497,16 @@ function autoRows(items: GalleryItem[]): VaultRow[] {
 }
 
 /** One gallery item as a tile. QR codes show their card's front (the vault makes it flip). */
-export function PlateTile({ item, logo }: { item: GalleryItem; logo?: string }) {
+export function PlateTile({ item, logo, play = false }: { item: GalleryItem; logo?: string; /** Clips play silently on a loop while on screen (the member vault). */ play?: boolean }) {
   const kind = galleryKind(item);
   if (kind === "video") {
     return (
       <>
-        <video src={`${item.src}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+        {play ? (
+          <PreviewClip src={item.src} />
+        ) : (
+          <video src={`${item.src}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+        )}
         <span className="absolute bottom-2 left-2 text-[11px] font-medium text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.6)]">
           {formatDuration(item.duration) || "Clip"}
         </span>
@@ -512,6 +516,41 @@ export function PlateTile({ item, logo }: { item: GalleryItem; logo?: string }) 
   if (kind === "audio") return <AudioNote item={item} />;
   if (kind === "qr") return <QrFront item={item} />;
   return <img src={item.src} alt={itemTitle(item) || "Photo"} loading="lazy" className="h-full w-full object-cover" />;
+}
+
+/**
+ * A clip's tile in the vault: silent and looping as a preview, playing only while
+ * it's on screen (and not at all with reduced motion, where it shows its first frame).
+ */
+function PreviewClip({ src }: { src: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const reduceMotion = useReducedMotion();
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || reduceMotion) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) v.play().catch(() => {});
+        else v.pause();
+      },
+      { threshold: 0.25 }
+    );
+    io.observe(v);
+    return () => io.disconnect();
+  }, [reduceMotion]);
+  return (
+    <video
+      ref={ref}
+      src={reduceMotion ? `${src}#t=0.1` : src}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      disablePictureInPicture
+      aria-hidden
+      className="pointer-events-none h-full w-full object-cover"
+    />
+  );
 }
 
 /**
@@ -744,12 +783,10 @@ export function PlateVault({
           </div>
           {/* Inside one drop, back goes to the Drops window; otherwise to My Keystones. */}
           {drop && onAllDrops ? (
-            <BackArrow onClick={onAllDrops} label="Back to Drops" mark />
+            <BackArrow onClick={onAllDrops} label="Back to Drops" />
           ) : myKeystones ? (
-            <BackArrow href={`/ko/${encodeURIComponent(keystone.operatorId)}`} label="Back to My Keystones" mark />
-          ) : (
-            <BackArrow mark />
-          )}
+            <BackArrow href={`/ko/${encodeURIComponent(keystone.operatorId)}`} label="Back to My Keystones" />
+          ) : null}
           </motion.div>
         )}
       </div>
@@ -965,7 +1002,7 @@ function VaultItem({
       className={`relative block ${sizing ? "min-w-0" : "w-full"} overflow-hidden focus-visible:outline-offset-[-2px] ${className}`}
       style={style}
     >
-      <PlateTile item={item} />
+      <PlateTile item={item} play />
     </button>
   );
 }
@@ -1110,13 +1147,10 @@ function QrMark({ className = "" }: { className?: string }) {
  * reach and sticky so it stays put while the page scrolls. No fill or border;
  * a larger, heavier arrow with a soft dark glow so it reads on any background.
  */
-function BackArrow({ href, onClick, label, mark = false }: {
+function BackArrow({ href, onClick, label }: {
   href?: string;
   onClick?: () => void;
-  /** Without a label there is no arrow, only the mark. */
-  label?: string;
-  /** The Keystone mark, locked, in the corner (the vault). */
-  mark?: boolean;
+  label: string;
 }) {
   const arrow = (
     <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_4px_14px_rgba(0,0,0,0.45))] transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
@@ -1124,15 +1158,10 @@ function BackArrow({ href, onClick, label, mark = false }: {
   const cls = "group pointer-events-auto flex h-12 w-12 items-center justify-center text-[var(--p-ink)] hover:no-underline focus-visible:outline-offset-2";
   return (
     <div className="pointer-events-none sticky bottom-0 mt-auto flex items-center justify-end px-4 pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
-      {!label ? null : href ? (
+      {href ? (
         <Link href={href} aria-label={label} className={cls}>{arrow}</Link>
       ) : (
         <button type="button" onClick={onClick} aria-label={label} className={cls}>{arrow}</button>
-      )}
-      {mark && (
-        <span className="grid size-16 place-items-center text-[var(--p-ink)] [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.45))]">
-          <KeystoneOrb stage="vault" size={44} />
-        </span>
       )}
     </div>
   );
