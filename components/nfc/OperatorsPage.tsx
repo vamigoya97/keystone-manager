@@ -103,7 +103,8 @@ export function OperatorsView({ keystones, background, selected, state, error, o
                     href={`/ko/${encodeURIComponent(g.operator.id)}`}
                     tabIndex={i === index ? undefined : -1}
                     aria-label={`${g.operator.name}, ${g.active.length} keystone${g.active.length === 1 ? "" : "s"}`}
-                    className="tap-bump group block text-inherit hover:no-underline focus-visible:outline-offset-4"
+                    onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; }}
+                    className="tap-cue relative group block text-inherit hover:no-underline focus-visible:outline-offset-4"
                     style={{ borderRadius: `${s.iconRadius}%`, translate: shift }}
                   >
                     {/* Lifts on hover, presses on tap. The CSS bump runs on the link around it. */}

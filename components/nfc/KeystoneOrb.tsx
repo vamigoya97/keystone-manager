@@ -9,7 +9,7 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform, type T
  *
  *   idle     → a solid orb, dim and still (no tap yet, or the tap failed)
  *   aligning → solid, its meridians spinning and latitude rings sweeping down the globe
- *   ready    → every line stops at rest and rings ripple outward from the orb: tap it to secure (sign-in opens)
+ *   ready    → lines rest; the parent tap control supplies the subtle bounce and ripple
  *   signing  → solid and still while sign-in is open
  *   forging  → no longer solid: a glassy wireframe of dashed lines, spinning slowly while the token is minted
  *   enter    → the dashed orb waits at the start of a track: slide it to the right to enter the vault
@@ -33,8 +33,6 @@ type StageValues = {
   spin: number;
   /** Latitude rings sweeping down the globe: one pass takes this many seconds; 0 = still. */
   sweep: number;
-  /** Ready: rings ripple outward, inviting the tap (the orb itself stays still). */
-  ripple: boolean;
   /** Enter: a nudge to the right hinting at the slide. */
   nudge: boolean;
 };
@@ -47,7 +45,6 @@ export const ORB_SEQUENCE: {
     toWire: Transition;
     settle: Transition;
     lines: Transition;
-    ripple: Transition & { scale: number[]; opacity: number[]; stagger: number; rings: number };
     nudge: Transition & { x: number[] };
     slideBack: Transition;
     slideHome: Transition;
@@ -56,20 +53,19 @@ export const ORB_SEQUENCE: {
   enterAt: number;
 } = {
   stages: {
-    idle: { solid: 1, opacity: 0.55, spin: 0, sweep: 0, ripple: false, nudge: false },
-    aligning: { solid: 1, opacity: 1, spin: 1.8, sweep: 2.4, ripple: false, nudge: false },
-    ready: { solid: 1, opacity: 1, spin: 0, sweep: 0, ripple: true, nudge: false },
-    signing: { solid: 1, opacity: 0.85, spin: 0, sweep: 0, ripple: false, nudge: false },
-    forging: { solid: 0, opacity: 1, spin: 3.2, sweep: 0, ripple: false, nudge: false },
-    enter: { solid: 0, opacity: 1, spin: 0, sweep: 0, ripple: false, nudge: true },
-    vault: { solid: 0, opacity: 1, spin: 0, sweep: 0, ripple: false, nudge: false },
+    idle: { solid: 1, opacity: 0.55, spin: 0, sweep: 0, nudge: false },
+    aligning: { solid: 1, opacity: 1, spin: 1.8, sweep: 2.4, nudge: false },
+    ready: { solid: 1, opacity: 1, spin: 0, sweep: 0, nudge: false },
+    signing: { solid: 1, opacity: 0.85, spin: 0, sweep: 0, nudge: false },
+    forging: { solid: 0, opacity: 1, spin: 3.2, sweep: 0, nudge: false },
+    enter: { solid: 0, opacity: 1, spin: 0, sweep: 0, nudge: true },
+    vault: { solid: 0, opacity: 1, spin: 0, sweep: 0, nudge: false },
   },
   transitions: {
     fade: { type: "spring", visualDuration: 0.35, bounce: 0 },
     toWire: { type: "spring", visualDuration: 0.6, bounce: 0 },
     settle: { type: "spring", visualDuration: 0.55, bounce: 0.25 },
     lines: { duration: 0.45, ease: "easeInOut" },
-    ripple: { duration: 2.1, ease: [0.2, 0.6, 0.35, 1], repeat: Infinity, scale: [1, 1.85], opacity: [0.6, 0], stagger: 0.7, rings: 3 },
     nudge: { duration: 1.2, ease: "easeInOut", repeat: Infinity, repeatDelay: 1, x: [0, 10, 0] },
     slideBack: { type: "spring", visualDuration: 0.35, bounce: 0.3 },
     slideHome: { type: "spring", visualDuration: 0.25, bounce: 0 },
@@ -157,20 +153,6 @@ export default function KeystoneOrb({ stage, size = 56 }: { stage: OrbStage; siz
         </defs>
         <ellipse cx={CX} cy="44.6" rx="15" ry="2.6" fill={`url(#${id}-ground)`} />
       </svg>
-
-      {/* Ready: rings ripple outward from the orb's edge. */}
-      {v.ripple &&
-        !reduced &&
-        Array.from({ length: t.ripple.rings }, (_, i) => (
-          <motion.span
-            key={i}
-            className="pointer-events-none absolute rounded-full border border-[#F2F2F0] shadow-[0_0_0_0.5px_rgba(0,0,0,0.35)]"
-            style={{ left: (CX - R) * unit, top: (CY - R) * unit, width: 2 * R * unit, height: 2 * R * unit }}
-            initial={{ scale: 1, opacity: 0 }}
-            animate={{ scale: t.ripple.scale, opacity: t.ripple.opacity }}
-            transition={{ ...timing(t.ripple), delay: i * t.ripple.stagger }}
-          />
-        ))}
 
       <div className="absolute inset-0">
         {/* Solid: a lit sphere, highlight upper left, falling off to a dark edge, with a rim light. */}

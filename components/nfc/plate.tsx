@@ -361,8 +361,9 @@ export function PlateClaim({
                 disabled={!action}
                 aria-label={busy ? statusText ?? t.verifying : label}
                 aria-busy={busy}
-                onClick={activateDiamond}
-                className="pointer-events-auto relative grid size-16 shrink-0 place-items-center rounded-full bg-transparent text-[var(--p-ink)] enabled:cursor-pointer enabled:active:opacity-80 focus-visible:outline-offset-2"
+                onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; activateDiamond(); }}
+                data-tap-cue-stopped={!action || busy ? "true" : undefined}
+                className={`tap-cue pointer-events-auto relative grid size-16 shrink-0 place-items-center rounded-full bg-transparent text-[var(--p-ink)] enabled:cursor-pointer enabled:active:opacity-80 focus-visible:outline-offset-2`}
               >
                 <KeystoneOrb stage={orbStage} />
               </button>
@@ -906,9 +907,9 @@ export function PlateDrops({
                       whileHover={{ scale: 1.015 }}
                       whileTap={{ scale: 0.97 }}
                       transition={{ type: "spring", visualDuration: 0.3, bounce: 0.25 }}
-                      onClick={() => onOpen(d.id)}
+                      onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; onOpen(d.id); }}
                       aria-label={`Open ${dropTitle(d)}${fresh ? " (new)" : ""}`}
-                      className="relative block w-full overflow-hidden focus-visible:outline-offset-2"
+                      className="tap-cue relative block w-full overflow-hidden focus-visible:outline-offset-2"
                       style={{ ...card, ...(cover ? {} : { background: `linear-gradient(135deg, ${a}, ${b})` }) }}
                     >
                       {cover && <MediaView media={cover} className="h-full w-full object-cover" />}
@@ -1183,7 +1184,8 @@ function HomeTile({ keystone: k, index = 0, frame }: { keystone: MemberKeystone;
       href={`/x/${k.slug}/gallery`}
       title={k.name}
       aria-label={k.name}
-      className="tap-bump block overflow-hidden focus-visible:outline-offset-2"
+      onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; }}
+      className="tap-cue relative block overflow-hidden focus-visible:outline-offset-2"
       style={{
         ...frame,
         // Bumps take turns down the column.
