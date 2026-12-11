@@ -1036,7 +1036,10 @@ export function PlateViewer({
       aria-modal
       aria-label="Viewer"
     >
-      <div className="flex justify-end px-5 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
+      <div className="flex items-baseline justify-between gap-4 px-5 pb-4 pt-[max(16px,env(safe-area-inset-top))] text-[13px]">
+        <span className="tabular-nums text-white/55">
+          {index + 1} of {items.length}
+        </span>
         <button onClick={onClose} className="text-[13px] text-white/70 hover:text-white">
           Close
         </button>
@@ -1056,12 +1059,9 @@ export function PlateViewer({
           </div>
         ))}
       </div>
-      <div className="flex items-baseline justify-between gap-4 px-5 pb-[max(32px,calc(env(safe-area-inset-bottom)+16px))] pt-4 text-[13px]">
-        {/* The title, if the operator gave one: never the file name. */}
-        <span className="truncate">{item ? itemTitle(item) : ""}</span>
-        <span className="shrink-0 tabular-nums text-white/55">
-          {index + 1} of {items.length}
-        </span>
+      <div className="flex min-h-[1lh] items-baseline px-5 pb-[max(32px,calc(env(safe-area-inset-bottom)+16px))] pt-4 text-[13px]">
+        {/* The title, if the operator gave one: never the file name. Audio notes carry theirs in the card. */}
+        <span className="truncate">{item && galleryKind(item) !== "audio" ? itemTitle(item) : ""}</span>
       </div>
     </div>
   );
@@ -1073,11 +1073,12 @@ function Slide({ item, index, active, logo }: { item: GalleryItem; index: number
     return <video data-slide={index} src={item.src} controls playsInline preload={active ? "auto" : "metadata"} className="h-full w-full bg-black object-contain" />;
   }
   if (kind === "audio") {
+    // The same player as in the gallery (play button, waveform, time), full width.
     return (
-      <div className="w-full px-5">
-        <Wave className="mb-6 h-10 w-10 text-white/60" />
-        {itemTitle(item) && <p className="mb-4 text-[20px] font-semibold">{itemTitle(item)}</p>}
-        <audio data-slide={index} src={item.src} controls className="w-full" />
+      <div className="w-full px-5" style={PLATE}>
+        <div className="mx-auto aspect-[8/3] w-full max-w-[560px] overflow-hidden text-[var(--p-ink)]">
+          <AudioCard item={{ ...item, wide: true }} />
+        </div>
       </div>
     );
   }
@@ -1100,14 +1101,6 @@ function QrMark({ className = "" }: { className?: string }) {
       <rect x="3.5" y="14.5" width="6" height="6" rx="1.5" />
       <rect x="15" y="15" width="2.5" height="2.5" rx="0.6" fill="currentColor" stroke="none" />
       <rect x="18.5" y="18.5" width="2" height="2" rx="0.5" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-function Wave({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden>
-      <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
