@@ -30,6 +30,8 @@ const S = 50; // half-span of the opening, in drawing units
 const T = 24; // stone depth
 const PIER = 30; // springline to ground
 const HOLD_MS = 1000;
+/** The keystone always takes this long to seat after sign-in, however fast the server answers. */
+const SEAT_MS = 1500;
 
 type Pt = [number, number];
 const intrados = (t: number): Pt => {
@@ -77,9 +79,10 @@ const GLASS = {
 } as const;
 
 export default function ArchClaim({
-  stage,
+  stage: given,
   failed = false,
   message,
+  seatingMessage,
   label,
   onActivate,
   onEnter,
@@ -89,6 +92,8 @@ export default function ArchClaim({
   failed?: boolean;
   /** The words under the arch (PlateClaim's status text). */
   message?: string;
+  /** Shown instead of `message` while the keystone finishes seating ahead of the server. */
+  seatingMessage?: string;
   /** Accessible name for the keystone button (secure or retry). */
   label: string;
   /** Tap the keystone: secure, or retry after an error. */
@@ -97,6 +102,8 @@ export default function ArchClaim({
   onEnter?: () => void;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const stage = useSeated(given, reduced);
+  const seating = stage !== given;
   const built = stage !== "idle" || failed;
   const placed = stage === "forging" || stage === "enter" || stage === "vault";
   const hovering = stage === "ready" || stage === "signing";
@@ -239,8 +246,32 @@ export default function ArchClaim({
 
       {/* Right below the arch. The role="status" line in PlateClaim announces it, so this copy is hidden from screen readers. */}
       <p aria-hidden="true" className="mt-2 min-h-[28px] max-w-[200px] text-center text-[11.5px] leading-snug" style={{ color: failed ? "#F0A595" : "rgb(255 255 255 / 0.78)", fontWeight: failed ? 500 : 400 }}>
-        {message}
+        {seating ? seatingMessage ?? message : message}
       </p>
     </div>
   );
+}
+
+/**
+ * The stage to draw. After sign-in, "enter" waits until the keystone has been
+ * seating ("forging") for SEAT_MS, so the arch visibly closes even when the
+ * server answers at once (a returning holder has nothing to mint). Opening the
+ * screen already able to enter, or under reduced motion, shows "enter" at once.
+ */
+function useSeated(stage: OrbStage, reduced: boolean): OrbStage {
+  const [shown, setShown] = useState(stage);
+  const since = useRef(0);
+  useEffect(() => {
+    if (stage === "forging" && shown !== "forging") since.current = Date.now();
+    if (stage !== "enter" || reduced || !["signing", "ready", "forging"].includes(shown)) return setShown(stage);
+    if (shown !== "forging") {
+      since.current = Date.now();
+      setShown("forging");
+    }
+    const t = setTimeout(() => setShown("enter"), Math.max(0, SEAT_MS - (Date.now() - since.current)));
+    return () => clearTimeout(t);
+    // `shown` is read, not watched: only a new stage restarts this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, reduced]);
+  return shown;
 }

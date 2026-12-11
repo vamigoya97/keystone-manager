@@ -360,7 +360,7 @@ export function PlateClaim({
         </div>
         {control === "arch" ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
-            <ArchClaim stage={orbStage} failed={archFailed} message={archText} label={holder ? t.enterButton : t.claimButton} onActivate={action} onEnter={onEnter} />
+            <ArchClaim stage={orbStage} failed={archFailed} message={archText} seatingMessage={t.vault} label={enterable ? t.enterButton : t.claimButton} onActivate={action} onEnter={onEnter} />
           </div>
         ) : (
         <>

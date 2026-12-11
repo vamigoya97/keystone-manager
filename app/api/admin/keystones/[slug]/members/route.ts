@@ -13,7 +13,11 @@ import { getKeystone, listMembers, removeMember, setMemberRevoked, canonicalSlug
  *             the response then carries `burnError`.
  *   restore → undo a revoke. A burned keystone isn't brought back: they tap their
  *             item to secure a new one.
- *   release → delete the record, freeing their chip for another wallet
+ *   release → delete the record, freeing their chip for another wallet. Their
+ *             keystone is burned first (console-deployed contracts), since vault
+ *             access follows the token: a kept token would keep them in the vault
+ *             while the console no longer lists them. A failed burn keeps the
+ *             record, so the operator can retry.
  *
  * → { members, burned?: explorer links, burnError? }
  */
@@ -27,25 +31,35 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     const addr = address.toLowerCase();
     let burned: string[] | undefined;
     let burnError: string | undefined;
+    // Burns every keystone the wallet holds, when the console deployed the contract.
+    const burn = async (): Promise<{ links?: string[]; error?: string }> => {
+      const exp = await getKeystone(slug);
+      if (!(exp?.token.address && exp.token.standard === "erc721" && exp.token.deployTx)) return {};
+      const links: string[] = [];
+      try {
+        const ids = await passTokensOf(tokenNetwork(exp.token), exp.token.address, addr as Address);
+        if (ids.length) {
+          // Checks the operator's wallet still owns the contract.
+          const signer = await keystoneSigner(exp);
+          for (const id of ids) links.push((await burnPass(signer, exp.token.address, id)).explorerUrl);
+        }
+        return { links };
+      } catch (err: any) {
+        return { links, error: err?.shortMessage ?? err?.message ?? "the network didn't respond" };
+      }
+    };
     if (action === "revoke") {
       await setMemberRevoked(slug, addr, true);
-      const exp = await getKeystone(slug);
-      if (exp?.token.address && exp.token.standard === "erc721" && exp.token.deployTx) {
-        burned = [];
-        try {
-          const ids = await passTokensOf(tokenNetwork(exp.token), exp.token.address, addr as Address);
-          if (ids.length) {
-            // Checks the operator's wallet still owns the contract.
-            const signer = await keystoneSigner(exp);
-            for (const id of ids) burned.push((await burnPass(signer, exp.token.address, id)).explorerUrl);
-          }
-        } catch (err: any) {
-          burnError = `Revoked, but the keystone wasn't burned: ${err?.shortMessage ?? err?.message ?? "the network didn't respond"}. Revoke again to retry the burn.`;
-        }
-      }
+      const r = await burn();
+      burned = r.links;
+      if (r.error) burnError = `Revoked, but the keystone wasn't burned: ${r.error}. Revoke again to retry the burn.`;
     } else if (action === "restore") await setMemberRevoked(slug, addr, false);
-    else if (action === "release") await removeMember(slug, addr);
-    else return Response.json({ error: "Unknown action" }, { status: 400 });
+    else if (action === "release") {
+      const r = await burn();
+      burned = r.links;
+      if (r.error) burnError = `Not released: their keystone wasn't burned (${r.error}), so they'd keep vault access. Release again to retry.`;
+      else await removeMember(slug, addr);
+    } else return Response.json({ error: "Unknown action" }, { status: 400 });
 
     return Response.json({ members: await listMembers(slug), burned, burnError });
   } catch (err) {

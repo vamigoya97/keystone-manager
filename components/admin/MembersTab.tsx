@@ -46,7 +46,11 @@ export default function MembersTab({
   async function act(m: Member, action: "revoke" | "restore" | "release") {
     if (
       action === "release" &&
-      !confirm(`Release chip ${m.chipId}? The record is deleted and the chip can be claimed by a new wallet. Their keystone isn't burned.`)
+      !confirm(
+        burns
+          ? `Release chip ${m.chipId}? Their keystone is burned on chain (the operator wallet pays gas), the record is deleted, and the chip can be claimed by a new wallet.`
+          : `Release chip ${m.chipId}? The record is deleted and the chip can be claimed by a new wallet.`
+      )
     )
       return;
     if (
@@ -70,9 +74,10 @@ export default function MembersTab({
         else next.delete(m.address);
         return next;
       });
+      const did = action === "release" ? "Released" : "Revoked";
       if (burnError) setError(burnError);
       else if (burned)
-        setNote(burned.length ? `Revoked ${shortAddr(m.address)} and burned their keystone.` : `Revoked ${shortAddr(m.address)}. Their wallet holds no keystone to burn.`);
+        setNote(burned.length ? `${did} ${shortAddr(m.address)} and burned their keystone.` : `${did} ${shortAddr(m.address)}. Their wallet holds no keystone to burn.`);
       onChange({ members });
     } catch (e: any) {
       setError(e.message);

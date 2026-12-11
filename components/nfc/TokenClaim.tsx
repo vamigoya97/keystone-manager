@@ -122,7 +122,12 @@ export default function TokenClaim({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, tap?.c, tap?.s, tap?.picc_data, tap?.cmac]);
 
-  async function mint() {
+  /**
+   * `holding`: they already hold the keystone, so the server mints nothing; it
+   * only saves their member record again (one an operator released, say), so
+   * the console lists them. If that fails they still hold it: go to Enter.
+   */
+  async function mint(holding = false) {
     setPhase("minting");
     setError(null);
     try {
@@ -136,6 +141,10 @@ export default function TokenClaim({
       setPhase("minted");
       setVaultCheck(refetch());
     } catch (e: any) {
+      if (holding) {
+        setSignedIn(false);
+        return setPhase("idle");
+      }
       setError(e?.message || "Forge failed");
       setPhase("error");
     }
@@ -148,11 +157,11 @@ export default function TokenClaim({
       setSigningIn(false);
       mint();
     } else if (claimAfterLogin.current && status === "holder") {
-      // Signed in as someone who already holds it: nothing to forge. The orb turns to
-      // Enter, and the vault opens when the member slides it in (as after forging).
+      // Signed in as someone who already holds it: nothing to forge on chain, but the
+      // server saves their member record, and the keystone still seats before Enter.
       claimAfterLogin.current = false;
       setSigningIn(false);
-      setSignedIn(false);
+      mint(true);
     } else if (claimAfterLogin.current && status === "revoked") {
       // Signed in as someone whose access was revoked: stop, so the screen shows why.
       claimAfterLogin.current = false;
