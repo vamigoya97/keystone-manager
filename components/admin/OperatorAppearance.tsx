@@ -13,7 +13,10 @@ import { STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, me
 import { acceptFor, useMediaUpload } from "./MediaPicker";
 
 // The previews are smaller than a phone; these map real sizes onto them.
-const ICON_PREVIEW = 136 / STYLE_LIMITS.iconSize.standard;
+/** The phone preview against a real phone (252px for ~390px). */
+const ICON_PREVIEW = 0.65;
+/** The middle icon of the Operators row, px at full size (OperatorsPage ICON_ON). */
+const ROW_ICON = 72;
 const TILE_PREVIEW = 150 / STYLE_LIMITS.keystoneSize.standard;
 /** The console's phone preview, in px; position shifts are % of these. */
 const PHONE_W = 252;
@@ -157,18 +160,10 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
               {
                 title: "Icon",
                 fields: [
-                  { label: "Size", value: menu.iconSize, unit: "px", ...STYLE_LIMITS.iconSize, onChange: (v) => setMenu({ iconSize: v }) },
                   { label: "Shadow", value: menu.iconShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setMenu({ iconShadow: v }) },
                   { label: "Corner radius", value: menu.iconRadius, unit: "%", ...STYLE_LIMITS.iconRadius, onChange: (v) => setMenu({ iconRadius: v }) },
                   { label: "Border width", value: menu.iconBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setMenu({ iconBorderWidth: v }) },
                   { label: "Border color", color: menuLook?.iconBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setMenu({ iconBorderColor: c }) },
-                ],
-              },
-              {
-                title: "Layout",
-                fields: [
-                  { label: "X (left ↔ right)", value: menu.iconX, unit: "%", ...STYLE_LIMITS.iconX, onChange: (v) => setMenu({ iconX: v }) },
-                  { label: "Y (up ↕ down)", value: menu.iconY, unit: "%", ...STYLE_LIMITS.iconY, onChange: (v) => setMenu({ iconY: v }) },
                 ],
               },
               ...pageGroups(menu, { page: MENU_PAGE, ink: LIGHT_INK }, setMenu),
@@ -184,13 +179,14 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
           label: "Operators background",
           // Nothing of its own yet: it borrows the My Keystones background.
           emptyHint: background ? "Same as My Keystones · Upload own" : undefined,
-          hint: "bottom-4 left-1/2 -translate-x-1/2",
+          // At the top: the round icon sits at the bottom.
+          hint: "top-4 left-1/2 -translate-x-1/2",
           saturation: menu.saturation,
           opacity: menu.opacity,
           dim: menu.dim,
           color: menu.backgroundColor || MENU_PAGE,
         })}
-        {/* Round icon: sits over the background, like on Operators. */}
+        {/* Round icon: in the row at the bottom, like on Operators (the middle one). */}
         <DropTarget
           label="round icon"
           hasMedia={!!icon}
@@ -199,17 +195,16 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
           onRemove={() => setIcon(undefined)}
           className="absolute -translate-x-1/2 -translate-y-1/2"
           style={{
-            // Standard spot, then the operator's shift as % of the phone (252 × 460).
-            left: `calc(50% + ${(menu.iconX * PHONE_W) / 100}px)`,
-            top: 204 + (menu.iconY * PHONE_H) / 100,
-            width: menu.iconSize * ICON_PREVIEW,
-            height: menu.iconSize * ICON_PREVIEW,
+            left: "50%",
+            top: PHONE_H - 68,
+            width: ROW_ICON * ICON_PREVIEW,
+            height: ROW_ICON * ICON_PREVIEW,
             borderRadius: `${menu.iconRadius}%`,
           }}
           hintClassName="left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
           removeClassName="-right-1 top-1"
         >
-          <span className="flex size-full items-center justify-center overflow-hidden bg-white/5" style={{ borderRadius: `${menu.iconRadius}%`, border: borderCss(menu.iconBorderWidth, menu.iconBorderColor, ICON_PREVIEW), boxShadow: iconShadow(menu.iconShadow, ICON_PREVIEW) }}>
+          <span className="flex size-full items-center justify-center overflow-hidden bg-white/5" style={{ borderRadius: `${menu.iconRadius}%`, border: borderCss(menu.iconBorderWidth, menu.iconBorderColor, ICON_PREVIEW), boxShadow: iconShadow(menu.iconShadow, 0.35 * ICON_PREVIEW) }}>
             {icon && <MediaView media={icon} className="h-full w-full object-cover" />}
           </span>
         </DropTarget>
