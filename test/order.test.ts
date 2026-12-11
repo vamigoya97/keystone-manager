@@ -58,3 +58,11 @@ test("QR card look: sizes clamp, colors must be #RRGGBB, standard is nothing", a
   assert.equal(cleanQrCard({ textSize: 100, background: "red" }), undefined);
   assert.equal(cleanQrCard(null), undefined);
 });
+
+test("audio note colors: valid hex kept (uppercased), bad ones drop, nothing valid → standard", async () => {
+  const { cleanAudioCard } = await import("../lib/gallery");
+  assert.deepEqual(cleanAudioCard({ background: "#1a2b3c", accent: "red", text: "#FFFFFF" }), { background: "#1A2B3C", text: "#FFFFFF" });
+  assert.equal(cleanAudioCard({ accent: "#12345" }), undefined);
+  assert.equal(cleanAudioCard(null), undefined);
+  assert.equal(cleanAudioCard(["#FFFFFF"]), undefined);
+});

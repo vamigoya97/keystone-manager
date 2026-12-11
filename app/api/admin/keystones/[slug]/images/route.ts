@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
-import { QR_LIMITS, canBeWide, cleanTitle, cleanQrCard, cleanQrFront, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
+import { QR_LIMITS, canBeWide, cleanAudioCard, cleanTitle, cleanQrCard, cleanQrFront, cleanQrText, cleanQrUrl, uploadKind } from "@/lib/gallery";
 import type { GalleryItem } from "@/lib/keystones";
 import { gatewayUrl } from "@/lib/pinata/upload";
 import { deletePrivate, resolveGallery } from "@/lib/pinata/private";
@@ -185,8 +185,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 /**
- * PUT { order: src[], wide?: src[], rows?: src[], titles?: { [src]: title } } → reorder the gallery
- * (and set titles: an empty one clears it). The
+ * PUT { order: src[], wide?: src[], rows?: src[], titles?: { [src]: title }, audioCards?: { [src]: colors | null } }
+ * → reorder the gallery (and set titles: an empty one clears it; and audio notes' colors: null → the vault's own). The
  * console's arranging also sends the layout: `wide` lists the full-width items
  * (ignored for items that can't be), `rows` the items that share a row with
  * the one before them; every other item starts a row.
@@ -195,11 +195,18 @@ export async function PUT(req: Request, { params }: Ctx) {
   try {
     const slug = await canonicalSlug((await params).slug);
     await requireKeystoneOperator(req, slug);
-    const { order, wide, rows, titles } = (await req.json()) as { order?: string[]; wide?: string[]; rows?: string[]; titles?: Record<string, unknown> };
+    const { order, wide, rows, titles, audioCards } = (await req.json()) as {
+      order?: string[];
+      wide?: string[];
+      rows?: string[];
+      titles?: Record<string, unknown>;
+      audioCards?: Record<string, unknown>;
+    };
     if (!Array.isArray(order)) return Response.json({ error: "order required" }, { status: 400 });
     if (wide !== undefined && !Array.isArray(wide)) return Response.json({ error: "wide must be a list" }, { status: 400 });
     if (rows !== undefined && !Array.isArray(rows)) return Response.json({ error: "rows must be a list" }, { status: 400 });
     if (titles !== undefined && (!titles || typeof titles !== "object" || Array.isArray(titles))) return Response.json({ error: "titles must be an object" }, { status: 400 });
+    if (audioCards !== undefined && (!audioCards || typeof audioCards !== "object" || Array.isArray(audioCards))) return Response.json({ error: "audioCards must be an object" }, { status: 400 });
     const exp = await updateKeystone(slug, (e) => {
       const rank = new Map(order.map((src, i) => [src, i]));
       e.gallery.sort((a, b) => (rank.get(a.src) ?? 1e9) - (rank.get(b.src) ?? 1e9));
@@ -221,6 +228,15 @@ export async function PUT(req: Request, { params }: Ctx) {
           const title = cleanTitle(titles[g.src]);
           if (title) g.title = title;
           else delete g.title;
+        }
+      }
+      // Colors for the audio notes listed; null (or nothing valid) → the vault's own.
+      if (audioCards) {
+        for (const g of e.gallery) {
+          if (!(g.src in audioCards) || g.kind !== "audio") continue;
+          const look = cleanAudioCard(audioCards[g.src]);
+          if (look) g.audioCard = look;
+          else delete g.audioCard;
         }
       }
     });

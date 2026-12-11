@@ -5,7 +5,7 @@ import GlowBars from "@/components/GlowBars";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { galleryKind, type GalleryItem, type MemberDrop, type PublicKeystone, type ThemeMedia } from "@/lib/keystones";
 import { ORIGINAL_TITLE, UNTITLED_DROP, itemDrop } from "@/lib/drops";
-import { KIND_LABEL, formatDuration, itemTitle } from "@/lib/gallery";
+import { KIND_LABEL, formatDuration, isDarkColor, itemTitle } from "@/lib/gallery";
 import { mediaUrl, resolveTheme } from "@/lib/theme";
 import { motion, useReducedMotion as useMotionReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -63,14 +63,7 @@ export const ON_DARK = {
   ["--p-on-ink" as string]: "#161616",
 };
 
-export function isDark(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.4;
-}
+export const isDark = isDarkColor;
 
 /**
  * A member screen's colors (every screen's Background → Color and Text → Color):
@@ -907,7 +900,12 @@ export function PlateDrops({
                       onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; onOpen(d.id); }}
                       aria-label={`Open ${dropTitle(d)}${fresh ? " (new)" : ""}`}
                       className="tap-cue relative block w-full overflow-hidden focus-visible:outline-offset-2"
-                      style={{ ...card, ...(cover ? {} : { background: `linear-gradient(135deg, ${a}, ${b})` }) }}
+                      style={{
+                        ...card,
+                        ...(cover ? {} : { background: `linear-gradient(135deg, ${a}, ${b})` }),
+                        // Cards bounce in turn, never together: each gets its own slot in the 3.2s cue (two alternate).
+                        animationDelay: `${((i % 4) * 3.2) / Math.min(drops.length, 4)}s`,
+                      }}
                     >
                       {cover && <MediaView media={cover} className="h-full w-full object-cover" />}
                     </motion.button>

@@ -269,11 +269,12 @@ export default function DropsTab({
     if (!orderDraft || orderDraft.dropId !== selected?.id) return savedItems;
     const fresh = new Map(savedItems.map((g) => [keyOf(g), g]));
     // Current data (signed URLs, card text) in the draft's order and widths.
-    const kept = orderDraft.items.filter((g) => fresh.has(keyOf(g))).map((g) => ({ ...fresh.get(keyOf(g))!, wide: g.wide, sameRow: g.sameRow, title: g.title }));
+    const kept = orderDraft.items.filter((g) => fresh.has(keyOf(g))).map((g) => ({ ...fresh.get(keyOf(g))!, wide: g.wide, sameRow: g.sameRow, title: g.title, audioCard: g.audioCard }));
     const known = new Set(kept.map(keyOf));
     return [...kept, ...savedItems.filter((g) => !known.has(keyOf(g)))];
   }, [orderDraft, savedItems, selected?.id]);
-  const layoutKey = (list: GalleryItem[]) => list.map((g) => `${keyOf(g)}:${g.wide ? 1 : 0}:${g.sameRow ? 1 : 0}:${g.title ?? ""}`).join("|");
+  const layoutKey = (list: GalleryItem[]) =>
+    list.map((g) => `${keyOf(g)}:${g.wide ? 1 : 0}:${g.sameRow ? 1 : 0}:${g.title ?? ""}:${g.audioCard ? JSON.stringify(g.audioCard) : ""}`).join("|");
   const orderDirty = !!orderDraft && orderDraft.dropId === selected?.id && layoutKey(items) !== layoutKey(savedItems);
   /** The whole vault with this drop's items in the order being edited (for the preview and the save). */
   const all = useMemo(() => {
@@ -337,6 +338,8 @@ export default function DropsTab({
         rows: all.filter((g) => g.sameRow).map(keyOf),
         // This drop's titles; an empty one clears it.
         titles: Object.fromEntries(items.filter((g) => galleryKind(g) !== "qr").map((g) => [keyOf(g), g.title ?? ""])),
+        // This drop's audio notes' colors; null → the vault's own.
+        audioCards: Object.fromEntries(items.filter((g) => galleryKind(g) === "audio").map((g) => [keyOf(g), g.audioCard ?? null])),
       },
     });
     // Together, so the grid goes straight from the draft to the saved order.
@@ -348,7 +351,7 @@ export default function DropsTab({
   /** Leaving a drop with an unsaved order asks first; returns whether to go on. */
   function leaveOrder() {
     if (!orderDirty) return true;
-    if (!confirm("Discard your gallery changes (order, titles, widths)? They haven't been saved.")) return false;
+    if (!confirm("Discard your gallery changes (order, titles, widths, audio colors)? They haven't been saved.")) return false;
     setOrderDraft(null);
     return true;
   }

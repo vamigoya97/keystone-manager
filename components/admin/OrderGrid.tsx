@@ -3,12 +3,19 @@
 import { useState } from "react";
 import { ArrowDownAZIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpDownIcon, ArrowUpZAIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { KIND_LABEL, TITLE_LIMIT, canBeWide, formatDuration } from "@/lib/gallery";
-import { galleryKind, type GalleryItem } from "@/lib/keystones";
+import { galleryKind, type AudioCardStyle, type GalleryItem } from "@/lib/keystones";
 import { PLATE, PlateTile } from "@/components/nfc/plate";
 import { moveTo, relayout, reverseOrder, sortByName } from "./ArrangeGrid";
 import { Button } from "./ui";
 
 const keyOf = (g: GalleryItem) => g.key ?? g.src;
+
+/** An audio note's color pickers; the swatch shows a near-standard color until one is set. */
+const AUDIO_COLORS: { key: keyof AudioCardStyle; label: string; fallback: string }[] = [
+  { key: "background", label: "Background", fallback: "#262626" },
+  { key: "accent", label: "Play & waveform", fallback: "#F2F2F0" },
+  { key: "text", label: "Text", fallback: "#F2F2F0" },
+];
 
 /**
  * Putting a drop's items in order: every item as a numbered square, in the
@@ -21,7 +28,7 @@ const keyOf = (g: GalleryItem) => g.key ?? g.src;
  *
  * Rows follow the order: items pair up, full-width ones keep their own row.
  * A selected photo, clip or audio note also gets its title (what members see;
- * never the file name) and Full width.
+ * never the file name) and Full width; an audio note, its colors.
  */
 export default function OrderGrid({
   items,
@@ -92,6 +99,18 @@ export default function OrderGrid({
   /** Title for one item; empty clears it. */
   function setTitle(key: string, title: string) {
     onArrange(items.map((g) => (keyOf(g) === key ? { ...g, title: title.slice(0, TITLE_LIMIT) || undefined } : g)));
+  }
+
+  /** One audio note's colors; an empty one goes back to the vault's own. */
+  function setAudio(key: string, change: Partial<AudioCardStyle>) {
+    onArrange(
+      items.map((g) => {
+        if (keyOf(g) !== key) return g;
+        const next = { ...g.audioCard, ...change };
+        for (const k of Object.keys(next) as (keyof AudioCardStyle)[]) if (!next[k]) delete next[k];
+        return { ...g, audioCard: Object.keys(next).length ? next : undefined };
+      })
+    );
   }
 
   /** Full width on or off for the selected items that can be (not QR cards); rows follow. */
@@ -200,6 +219,29 @@ export default function OrderGrid({
               <input type="checkbox" checked={allWide} onChange={(e) => setWide(e.target.checked)} className="size-3.5 accent-current" />
               <span className="font-medium">Full width</span>
             </label>
+          )}
+          {one && galleryKind(one) === "audio" && (
+            <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1.5" role="group" aria-label="Audio note colors">
+              <span className="font-medium">Colors</span>
+              {AUDIO_COLORS.map(({ key, label, fallback }) => (
+                <label key={key} className="flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={(one.audioCard?.[key] ?? fallback).toLowerCase()}
+                    onChange={(e) => setAudio(keyOf(one), { [key]: e.target.value.toUpperCase() })}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`Audio note ${label.toLowerCase()} color`}
+                    className="size-6 cursor-pointer rounded border border-input bg-transparent p-0.5"
+                  />
+                  <span className={one.audioCard?.[key] ? "" : "text-muted-foreground"}>{label}</span>
+                </label>
+              ))}
+              {one.audioCard && (
+                <button type="button" onClick={() => setAudio(keyOf(one), { background: undefined, accent: undefined, text: undefined })} className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
+                  Standard
+                </button>
+              )}
+            </div>
           )}
           {one && <span className="w-full truncate text-muted-foreground" title={one.alt}>File: {one.alt}</span>}
         </div>

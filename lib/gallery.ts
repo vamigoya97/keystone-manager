@@ -1,4 +1,4 @@
-import type { GalleryItem, GalleryKind, QrCardStyle, QrFront } from "./keystones";
+import type { AudioCardStyle, GalleryItem, GalleryKind, QrCardStyle, QrFront } from "./keystones";
 import { galleryKind } from "./keystones";
 import { cleanRichText } from "./richText";
 import { sanitizeMedia } from "./theme";
@@ -84,6 +84,30 @@ export function cleanQrCard(value: unknown): QrCardStyle | undefined {
   }
   if (typeof v.background === "string" && /^#[0-9a-fA-F]{6}$/.test(v.background)) out.background = v.background.toUpperCase();
   return out.textSize || out.background ? out : undefined;
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/** An audio note's colors from a request: `null` or nothing valid → the vault's own (undefined); bad colors drop. */
+export function cleanAudioCard(value: unknown): AudioCardStyle | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const v = value as Record<string, unknown>;
+  const out: AudioCardStyle = {};
+  for (const k of ["background", "accent", "text"] as const) {
+    const c = v[k];
+    if (typeof c === "string" && HEX.test(c)) out[k] = c.toUpperCase();
+  }
+  return out.background || out.accent || out.text ? out : undefined;
+}
+
+/** Whether a #RRGGBB color is dark enough for light text on it. */
+export function isDarkColor(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.4;
 }
 
 /** Which kind of upload a MIME type is, or null when it isn't allowed. */

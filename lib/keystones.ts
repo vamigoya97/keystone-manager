@@ -100,6 +100,8 @@ export interface GalleryItem {
   front?: QrFront;
   /** QR codes: the text front's look (text size, background). Missing → standard. */
   qrCard?: QrCardStyle;
+  /** Audio notes: the card's colors (background, play button and waveform, text). Missing → the vault's own. */
+  audioCard?: AudioCardStyle;
   /** Spans both columns of the vault (landscape photos and clips, audio notes). */
   wide?: boolean;
   /**
@@ -171,6 +173,13 @@ export type MemberDrop = Pick<Drop, "id" | "title" | "note" | "sendAt" | "banner
  */
 /** A QR card front's look: text size as % of standard (80–200), background #RRGGBB (text turns light on dark). */
 export type QrCardStyle = { textSize?: number; background?: string };
+
+/**
+ * An audio note's colors, each #RRGGBB: the card's background, the accent (play button and the played
+ * part of the waveform; the rest is a faint shade of it) and the text (title and time). Unset text
+ * turns light or dark to suit a set background; an unset accent follows the text.
+ */
+export type AudioCardStyle = { background?: string; accent?: string; text?: string };
 
 export type QrFront = { kind: "rich"; rich: string } | { kind: "media"; media: ThemeMedia };
 

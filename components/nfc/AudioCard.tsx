@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { GalleryItem } from "@/lib/keystones";
-import { formatDuration, itemTitle } from "@/lib/gallery";
+import { formatDuration, isDarkColor, itemTitle } from "@/lib/gallery";
 
 /**
  * Audio notes in the vault: they play right in their card instead of opening
@@ -33,6 +33,21 @@ function waveform(seed: string, count: number): number[] {
     const taper = Math.min(1, t * 6, (1 - t) * 6) * 0.6 + 0.4;
     return Math.max(0.18, Math.min(1, swell * taper * (0.78 + rand() * 0.22)));
   });
+}
+
+/**
+ * The card's colors as CSS variables: --a-bg, --a-accent, --a-on-accent, plus color and --p-slate for
+ * the text. Unset ones keep the vault's own; an unset text color turns light or dark to suit a set background.
+ */
+export function audioColors(style: GalleryItem["audioCard"]): CSSProperties {
+  const bg = style?.background;
+  const text = style?.text ?? (bg ? (isDarkColor(bg) ? "#F2F2F0" : "#161616") : undefined);
+  const accent = style?.accent ?? text;
+  return {
+    ...(bg ? { ["--a-bg" as string]: bg } : {}),
+    ...(text ? { color: text, ["--p-slate" as string]: `color-mix(in srgb, ${text} 66%, transparent)` } : {}),
+    ...(accent ? { ["--a-accent" as string]: accent, ["--a-on-accent" as string]: isDarkColor(accent) ? "#F2F2F0" : "#161616" } : {}),
+  };
 }
 
 /** The card's look; without handlers it's a still picture (console previews, tile fallbacks). */
@@ -73,7 +88,7 @@ export function AudioNote({
   }
 
   return (
-    <div className={`flex h-full w-full flex-col justify-center bg-[var(--p-raised)] text-left ${wide ? "gap-2.5 px-5 py-3" : "gap-2 p-3"}`}>
+    <div className={`flex h-full w-full flex-col justify-center bg-[var(--a-bg,var(--p-raised))] text-left ${wide ? "gap-2.5 px-5 py-3" : "gap-2 p-3"}`} style={audioColors(item.audioCard)}>
       {/* The operator's title, if any: never the file name. */}
       {title && <p className={`font-semibold leading-snug ${wide ? "truncate text-[15px]" : "line-clamp-2 text-[13px]"}`}>{title}</p>}
       <div className={`flex items-center ${wide ? "gap-3" : "gap-2"}`}>
@@ -82,12 +97,12 @@ export function AudioNote({
             type="button"
             onClick={onToggle}
             aria-label={`${playing ? "Pause" : "Play"} ${title || "audio note"}`}
-            className={`flex shrink-0 items-center justify-center rounded-full bg-[var(--p-ink)] text-[var(--p-on-ink)] transition-transform active:scale-95 focus-visible:outline-offset-2 ${wide ? "size-11" : "size-8"}`}
+            className={`flex shrink-0 items-center justify-center rounded-full bg-[var(--a-accent,var(--p-ink))] text-[var(--a-on-accent,var(--p-on-ink))] transition-transform active:scale-95 focus-visible:outline-offset-2 ${wide ? "size-11" : "size-8"}`}
           >
             {playing ? <PauseGlyph className={wide ? "size-5" : "size-4"} /> : <PlayGlyph className={wide ? "size-5" : "size-4"} />}
           </button>
         ) : (
-          <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full bg-[var(--p-ink)] text-[var(--p-on-ink)] ${wide ? "size-11" : "size-8"}`}>
+          <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full bg-[var(--a-accent,var(--p-ink))] text-[var(--a-on-accent,var(--p-on-ink))] ${wide ? "size-11" : "size-8"}`}>
             <PlayGlyph className={wide ? "size-5" : "size-4"} />
           </span>
         )}
@@ -110,7 +125,7 @@ export function AudioNote({
             <span
               key={i}
               className="min-w-[2px] flex-1 rounded-full transition-colors duration-150"
-              style={{ height: `${Math.round(v * 100)}%`, background: (i + 0.5) / bars.length <= progress ? "var(--p-ink)" : "color-mix(in srgb, var(--p-ink) 32%, transparent)" }}
+              style={{ height: `${Math.round(v * 100)}%`, background: (i + 0.5) / bars.length <= progress ? "var(--a-accent, var(--p-ink))" : "color-mix(in srgb, var(--a-accent, var(--p-ink)) 32%, transparent)" }}
             />
           ))}
         </div>
