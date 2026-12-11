@@ -238,9 +238,15 @@ export default function DropsTab({
   const selected = drops.find((d) => d.id === selectedId) ?? drops[0] ?? null;
   /** The phone: the member Drops window, or the selected drop's own vault. */
   const [screen, setScreen] = useState<"drops" | "drop">("drop");
+  /** Open a drop in the editor; the phone shows that drop's own vault (a new one starts empty). */
+  const pick = (id: string) => {
+    setSelectedId(id);
+    setScreen("drop");
+    setOpen(null);
+  };
   const saved = (exp: Keystone, select?: string) => {
     onChange({ keystone: exp });
-    if (select) setSelectedId(select);
+    if (select) pick(select);
   };
 
   const keyOf = (g: { key?: string; src: string }) => g.key ?? g.src;
@@ -396,7 +402,10 @@ export default function DropsTab({
   const selectedPreview = selected && memberDrops.find((d) => d.id === selected.id);
   const many = memberDrops.length > 1;
   const view = !many ? "vault" : screen === "drop" && selected ? "drop" : "drops";
-  const previewItems = view === "drop" ? items : all;
+  // Members never see other drafts: their items stay out of the preview (a new drop starts empty).
+  const otherDrafts = new Set(drops.filter((d) => d.status === "draft" && d.id !== selected?.id).map((d) => d.id));
+  const shownAll = otherDrafts.size ? all.filter((g) => !g.dropId || !otherDrafts.has(g.dropId)) : all;
+  const previewItems = view === "drop" ? items : shownAll;
   const newDrops = selected && !selected.original ? [selected.id] : [];
 
   const summary = (Object.entries(counts) as [keyof typeof counts, number][])
@@ -500,7 +509,7 @@ export default function DropsTab({
     <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
       {/* ── Content ── */}
       <div className="min-w-0 space-y-4">
-        <DropList keystone={keystone} drops={drops} selected={selected?.id ?? null} onSelect={(id) => id !== selected?.id && leaveOrder() && setSelectedId(id)} onSaved={saved} />
+        <DropList keystone={keystone} drops={drops} selected={selected?.id ?? null} onSelect={(id) => id !== selected?.id && leaveOrder() && pick(id)} onSaved={saved} />
 
         {selected && (
           <DropEditor
@@ -544,7 +553,7 @@ export default function DropsTab({
               <PlateDrops
                 keystone={keystone}
                 drops={memberDrops}
-                items={all}
+                items={shownAll}
                 newDrops={newDrops}
                 onOpen={(id) => {
                   if (id !== selected?.id && !leaveOrder()) return;
