@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useLogin } from "@privy-io/react-auth";
 import { signIn } from "@/lib/signIn";
 import type { PublicKeystone } from "@/lib/keystones";
 import { useAccess, useAuthedFetch } from "@/lib/useAccess";
 import { useHoldsOthers } from "./member";
-import { PlateClaim, PlateVault, PlateViewer, type ClaimAccess, type MintPhase } from "./plate";
+import { markDropsSeen, newDropIds } from "@/lib/drops";
+import { PlateClaim, PlateDrops, PlateVault, PlateViewer, type ClaimAccess, type MintPhase } from "./plate";
 
 export type TapParams = { c?: string; s?: string; picc_data?: string; cmac?: string };
 type TapResult = { ok: boolean; error: string | null };
@@ -72,7 +73,7 @@ export default function TokenClaim({
     },
   });
   const authedFetch = useAuthedFetch();
-  const { status, gallery: items, error: accessError, refetch, accessCheck } = useAccess(slug);
+  const { status, gallery: items, drops, claimedAt, error: accessError, refetch, accessCheck } = useAccess(slug);
 
   // Set when the member taps the orb while signed out; the forge resumes after sign-in.
   const claimAfterLogin = useRef(false);
@@ -171,11 +172,36 @@ export default function TokenClaim({
     }
   }
 
-  return showVault ? (
+  // As on the gallery page: with two or more vaults (the original set and drops) the member
+  // picks one in the Drops window; with one, it opens straight away.
+  const many = drops.length > 1;
+  // Which drops are new, worked out once when the vault opens (a single vault counts them as seen).
+  const dropIds = drops.map((d) => d.id).join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fresh = useMemo(() => (showVault ? newDropIds(slug, drops, claimedAt) : []), [showVault, slug, dropIds, claimedAt]);
+  useEffect(() => {
+    if (showVault && !many) markDropsSeen(slug, fresh);
+  }, [showVault, many, slug, fresh]);
+
+  return showVault && many ? (
+    <PlateDrops
+      keystone={keystone}
+      drops={drops}
+      items={items}
+      newDrops={fresh}
+      myKeystones={holdsOthers}
+      onOpen={(id) => {
+        markDropsSeen(slug, [id]);
+        router.push(`${galleryHref}/${encodeURIComponent(id)}`);
+      }}
+    />
+  ) : showVault ? (
     <>
       <PlateVault
         keystone={keystone}
         items={items}
+        drops={drops}
+        newDrops={fresh}
         animateGalleryEntrance
         onOpen={setOpen}
         myKeystones={holdsOthers}
