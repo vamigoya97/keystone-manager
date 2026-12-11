@@ -44,13 +44,13 @@ const SILENCE = (() => {
 export default async function LabPage({
   searchParams,
 }: {
-  searchParams: Promise<{ k?: string; motion?: string }>;
+  searchParams: Promise<{ k?: string; motion?: string; control?: string }>;
 }) {
   if (process.env.NODE_ENV === "production") notFound();
 
   const keystones = await listKeystones();
   if (!keystones.length) notFound();
-  const { k, motion } = await searchParams;
+  const { k, motion, control } = await searchParams;
   const current =
     keystones.find((x) => x.slug === k) ??
     keystones.find((x) => x.gallery.length) ??
@@ -154,6 +154,7 @@ export default async function LabPage({
         items={items}
         held={held}
         motion={motion === "1"}
+        arch={control !== "orb"}
         // Every committed vault, as a member they all went to would see them (newest first, the original set last).
         drops={consoleDrops(current)
           .filter((d) => d.status !== "draft")

@@ -43,6 +43,7 @@ export default function LabView({
   items,
   held,
   motion,
+  arch = true,
   drops = [],
 }: {
   keystone: PublicKeystone;
@@ -53,9 +54,11 @@ export default function LabView({
   held: MemberKeystone[];
   /** Show the claim motion set (film grain and artwork press). */
   motion: boolean;
+  /** The claim control: the Frost arch (live, components/nfc/ArchClaim.tsx), or the earlier orb to compare. */
+  arch?: boolean;
 }) {
   const router = useRouter();
-  const go = (slug: string, m: boolean) => router.push(`/lab?k=${encodeURIComponent(slug)}${m ? "&motion=1" : ""}`);
+  const go = (slug: string, m: boolean, a = arch) => router.push(`/lab?k=${encodeURIComponent(slug)}${m ? "&motion=1" : ""}${a ? "" : "&control=orb"}`);
 
   return (
     <main className="min-h-screen bg-surface px-6 py-8 sm:px-10">
@@ -83,6 +86,18 @@ export default function LabView({
             </button>
           ))}
         </div>
+        <div role="group" aria-label="Claim control" className="flex rounded-xl border border-border-default bg-surface-raised p-1 text-[13px]">
+          {[true, false].map((a) => (
+            <button
+              key={String(a)}
+              aria-pressed={arch === a}
+              onClick={() => go(keystone.slug, motion, a)}
+              className={`rounded-lg px-3 py-1.5 ${arch === a ? "bg-surface-elevated text-text-primary" : "text-text-secondary hover:text-text-primary"}`}
+            >
+              {a ? "Arch · Frost" : "Orb (old)"}
+            </button>
+          ))}
+        </div>
         <label className="flex items-center gap-2 text-[12px] text-text-secondary">
           Keystone
           <select
@@ -102,7 +117,7 @@ export default function LabView({
 
       <Section title="Secure (claim)" href={`/x/${keystone.slug}`}>
         {CLAIM_CASES.map((c) => (
-          <ClaimPhone key={`${keystone.slug}-${c.id}-${motion}`} keystone={keystone} c={c} items={items} motion={motion} />
+          <ClaimPhone key={`${keystone.slug}-${c.id}-${motion}-${arch}`} keystone={keystone} c={c} items={items} motion={motion} arch={arch} />
         ))}
       </Section>
 
@@ -160,7 +175,7 @@ function Phone({ title, note, children }: { title: string; note: string; childre
 }
 
 /** One claim state. Tapping the orb plays the flow: log in (when signed out), forging, then slide the orb into the vault. */
-function ClaimPhone({ keystone, c, items, motion }: { keystone: PublicKeystone; c: ClaimCase; items: GalleryItem[]; motion: boolean }) {
+function ClaimPhone({ keystone, c, items, motion, arch = true }: { keystone: PublicKeystone; c: ClaimCase; items: GalleryItem[]; motion: boolean; arch?: boolean }) {
   const [phase, setPhase] = useState<MintPhase>(c.phase);
   const [access, setAccess] = useState(c.access);
   const [status, setStatus] = useState<AccessStatus>(c.status);
@@ -214,6 +229,7 @@ function ClaimPhone({ keystone, c, items, motion }: { keystone: PublicKeystone; 
               }}
               contained
               motion={motion}
+              control={arch ? "arch" : "orb"}
             />
           )}
         </div>

@@ -13,6 +13,7 @@ import type { AccessStatus } from "@/lib/useAccess";
 import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import KeystoneOrb, { OrbSlider, type OrbStage } from "./KeystoneOrb";
+import ArchClaim from "./ArchClaim";
 import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
@@ -238,6 +239,7 @@ export function PlateClaim({
   onEnter,
   contained = false,
   motion: motionSet = false,
+  control = "arch",
 }: {
   keystone: PlateKeystone;
   status: AccessStatus;
@@ -256,6 +258,8 @@ export function PlateClaim({
    * press when the diamond is tapped.
    */
   motion?: boolean;
+  /** The claim control: the Frost arch (live, components/nfc/ArchClaim.tsx), or the earlier orb (kept for comparison in the lab). */
+  control?: "orb" | "arch";
 }) {
   const [press, setPress] = useState(0);
   const t = resolveTheme(keystone).claim;
@@ -290,6 +294,20 @@ export function PlateClaim({
   else if (status === "holder") statusText = "You hold this keystone.";
   else if (access === null) statusText = "Hold your phone to the item to secure this keystone.";
 
+  // The arch: the same states in words that don't mention the orb, shown under the arch.
+  const archFailed = access === "failed" || status === "revoked" || phase === "error";
+  let archText: string | undefined;
+  if (access === "verifying") archText = t.verifying;
+  else if (loggingIn) archText = t.login;
+  else if (enterable) archText = "Press and hold the arch to enter the vault.";
+  else if (vaulting) archText = t.vault;
+  else if (status === "revoked") archText = "Your access to this keystone was revoked.";
+  else if (access === "failed") archText = `${t.failedCustom || error || t.failed} Hold your phone to the item again.`;
+  else if (phase === "error") archText = `${error ?? "Forging didn't finish."} Tap the keystone to retry.`;
+  else if (ready) archText = "Tap the keystone to secure it.";
+  else if (status === "holder") archText = "You hold this keystone.";
+  else if (access === null) archText = "Hold your phone to the item.";
+
   const reducedMotion = useReducedMotion();
   const aligning = access === "verifying" || (access === "chip" && status === "loading" && !vaulting);
   const action = aligning ? undefined : holder ? onEnter : ready ? onClaim : undefined;
@@ -318,7 +336,7 @@ export function PlateClaim({
       {/* The media alone carries the claim; the name, description and attributes wait in the vault. */}
       <Backdrop keystone={keystone} className="flex flex-1 flex-col">
         <h1 className="sr-only">{keystone.name}</h1>
-        <div role="status" className="sr-only">{statusText}</div>
+        <div role="status" className="sr-only">{control === "arch" ? archText : statusText}</div>
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center">
           <motion.div
             initial={false}
@@ -340,6 +358,12 @@ export function PlateClaim({
             </div>
           </motion.div>
         </div>
+        {control === "arch" ? (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
+            <ArchClaim stage={orbStage} failed={archFailed} message={archText} label={holder ? t.enterButton : t.claimButton} onActivate={action} onEnter={onEnter} />
+          </div>
+        ) : (
+        <>
         {/* The orb, bottom left: solid while aligning, dashed once signed in, then slid to the right to enter. */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto flex max-w-xl items-center gap-3 pr-5 pl-[max(12px,env(safe-area-inset-left))] pb-[max(24px,calc(env(safe-area-inset-bottom)+16px))]">
           {enterable ? (
@@ -360,6 +384,8 @@ export function PlateClaim({
             </>
           )}
         </div>
+        </>
+        )}
       </Backdrop>
     </div>
   );
