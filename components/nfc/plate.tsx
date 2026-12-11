@@ -360,7 +360,7 @@ export function PlateClaim({
                 aria-busy={busy}
                 onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; activateDiamond(); }}
                 data-tap-cue-stopped={!action || busy ? "true" : undefined}
-                className={`tap-cue pointer-events-auto relative grid size-16 shrink-0 place-items-center rounded-full bg-transparent text-[var(--p-ink)] enabled:cursor-pointer enabled:active:opacity-80 focus-visible:outline-offset-2`}
+                className={`tap-cue tap-cue-ripple pointer-events-auto relative grid size-16 shrink-0 place-items-center rounded-full bg-transparent text-[var(--p-ink)] enabled:cursor-pointer enabled:active:opacity-80 focus-visible:outline-offset-2`}
               >
                 <KeystoneOrb stage={orbStage} />
               </button>

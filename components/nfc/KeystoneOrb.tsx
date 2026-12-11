@@ -9,7 +9,7 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform, type T
  *
  *   idle     → a solid orb, dim and still (no tap yet, or the tap failed)
  *   aligning → solid, its meridians spinning and latitude rings sweeping down the globe
- *   ready    → lines rest; the parent tap control supplies the bounce (tap cue)
+ *   ready    → lines rest; the parent tap control supplies the bounce and ripple (tap cue)
  *   signing  → solid and still while sign-in is open
  *   forging  → no longer solid: a glassy wireframe of dashed lines, spinning slowly while the token is minted
  *   enter    → the dashed orb waits at the start of a track: slide it to the right to enter the vault

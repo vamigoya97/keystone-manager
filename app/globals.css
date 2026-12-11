@@ -264,7 +264,7 @@ html, body {
 }
 .plate-press { animation: plate-press 0.55s cubic-bezier(0.2, 0.7, 0.2, 1); }
 /* Tap cue: a quiet periodic bounce on things members can tap (the claim orb, the middle
-   operator icon, keystones, drop cards). Stops once tapped; still with reduced motion.
+   operator icon, keystones, drop cards); the orb also ripples. Stops once tapped; still with reduced motion.
    Transform leaves operator position offsets (translate) intact. */
 .tap-cue {
   animation: keystone-tap-bounce 3.2s ease-in-out infinite;
@@ -278,8 +278,31 @@ html, body {
   18% { transform: translateY(.4px); }
   23% { transform: translateY(-.3px); }
 }
+/* The claim orb alone adds a soft ring that ripples out with each bounce. */
+.tap-cue-ripple::after {
+  content: "";
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  left: calc(50% - 21px);
+  top: calc(50% - 21px);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  animation: keystone-tap-ripple 3.2s ease-out infinite;
+  animation-delay: inherit;
+}
+.tap-cue-ripple[data-tap-cue-stopped="true"]::after {
+  animation: none;
+}
+@keyframes keystone-tap-ripple {
+  0% { transform: scale(.9); opacity: 0; }
+  8% { opacity: .2; }
+  32%, 100% { transform: scale(1.65); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .tap-cue { animation: none; }
+  .tap-cue, .tap-cue-ripple::after { animation: none; }
 }
 
 /* ── Keystone orb: dashes flowing on the wireframe while forging (components/nfc/KeystoneOrb.tsx) ── */
