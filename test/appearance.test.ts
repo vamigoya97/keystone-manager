@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, sanitizeKeystonesStyle, sanitizeMenuStyle, saturationFilter } from "../lib/appearance";
+import { borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, sanitizeKeystonesStyle, sanitizeMenuStyle, saturationFilter } from "../lib/appearance";
 
 test("operators without styling keep the standard look", () => {
   assert.deepEqual(menuStyle(undefined), { iconSize: 232, iconShadow: 50, saturation: 100, opacity: 100, dim: 0, iconBorderWidth: 0, iconBorderColor: "#FFFFFF", iconRadius: 50, iconX: 0, iconY: 0, backgroundColor: "", textColor: "" });
-  assert.deepEqual(keystonesStyle({}), { keystoneSize: 208, keystoneShadow: 50, saturation: 100, opacity: 100, dim: 0, keystoneBorderWidth: 0, keystoneBorderColor: "#FFFFFF", keystoneRadius: 10, keystonesX: 0, keystonesY: 0, keystonesDirection: "column", keystonesGap: 32, keystonesPadding: 16, backgroundColor: "", textColor: "" });
+  assert.deepEqual(keystonesStyle({}), { keystoneSize: 208, keystoneShadow: 50, saturation: 100, opacity: 100, dim: 0, keystoneBorderWidth: 0, keystoneBorderColor: "#FFFFFF", keystoneRadius: 10, keystonesX: 0, keystonesY: 0, keystonesDirection: "column", keystonesGap: 32, keystonesPadding: 16, ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 45, ringWidth: 1, ringGap: 0, backgroundColor: "", textColor: "" });
   // A row has its own standard spacing and padding.
   assert.equal(keystonesStyle({ keystonesDirection: "row" }).keystonesGap, 24);
   assert.equal(keystonesStyle({ keystonesDirection: "row" }).keystonesPadding, 24);
@@ -43,4 +43,18 @@ test("backgrounds are never darkened unless the operator chooses it", () => {
   assert.equal(keystonesStyle({}).dim, 0);
   assert.deepEqual(sanitizeMenuStyle({ dim: 140 }), { dim: 100 });
   assert.deepEqual(sanitizeKeystonesStyle({ dim: 35 }), { dim: 35 });
+});
+
+test("My Keystones dial: a hugging line with a light halo by default; operators can change or remove it", () => {
+  assert.deepEqual(ringCss(keystonesStyle({})), { inset: -1, borderRadius: 11, border: "1px solid rgba(255,255,255,0.45)", boxShadow: "0 0 6px rgba(255,255,255,0.54)" });
+  assert.equal(ringCss(keystonesStyle({ ringStyle: "none" })), null);
+  assert.equal(ringCss(keystonesStyle({ ringOpacity: 0 })), null);
+  assert.equal(ringCss(keystonesStyle({ ringGap: 2 }))!.inset, -3);
+  assert.equal(ringCss(keystonesStyle({ ringStyle: "line" }))!.boxShadow, undefined);
+  assert.match(String(ringCss(keystonesStyle({ ringStyle: "keyline" }))!.boxShadow), /inset 0 0 0 1px rgba\(0,0,0,0.315\)/);
+  assert.deepEqual(
+    sanitizeKeystonesStyle({ ringStyle: "sparkle", ringColor: "#c9a86a", ringOpacity: 140, ringWidth: 0, ringGap: 30 }),
+    { ringColor: "#C9A86A", ringOpacity: 100, ringWidth: 1, ringGap: 12 },
+  );
+  assert.equal(sanitizeKeystonesStyle({ ringStyle: "line" })!.ringStyle, "line");
 });

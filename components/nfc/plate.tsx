@@ -19,7 +19,7 @@ import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
 import AudioCard, { AudioNote } from "./AudioCard";
-import { borderCss, dropAspect, dropsStyle, keystoneShadow, keystonesStyle, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
+import { borderCss, dropAspect, dropsStyle, keystoneShadow, keystonesStyle, ringCss, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
 /**
@@ -1233,9 +1233,8 @@ function BackArrow({ href, onClick, label }: {
  * loads it holds a 4:5 frame (the usual keystone shape), so there's never an
  * empty, zero-height tile showing only its shadow.
  */
-function HomeTile({ keystone: k, index = 0, frame }: { keystone: MemberKeystone; index?: number; /** Shadow, border and radius (operator setting). */ frame: CSSProperties }) {
+function HomeTile({ keystone: k, index = 0, frame, ring }: { keystone: MemberKeystone; index?: number; /** Shadow, border and radius (operator setting). */ frame: CSSProperties; /** The dial around it (ringCss), if any. */ ring: CSSProperties | null }) {
   const [ratio, setRatio] = useState<number | null>(null);
-  const radius = typeof frame.borderRadius === "number" ? frame.borderRadius : 0;
   return (
     // The tap bump moves the tile and its ring together.
     <div className="tap-cue relative" style={{ animationDelay: `${(index % 6) * 0.25}s` }}>
@@ -1263,23 +1262,11 @@ function HomeTile({ keystone: k, index = 0, frame }: { keystone: MemberKeystone;
           />
         )}
       </Link>
-      {/* A slight dial: the claim screen's ring (Dark keyline), quieter, around every aligned keystone. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute"
-        style={{
-          inset: -HOME_RING_GAP,
-          borderRadius: radius + HOME_RING_GAP,
-          border: "1.2px solid rgb(255 255 255 / 0.55)",
-          boxShadow: "0 0 0 1.2px rgb(0 0 0 / 0.22), inset 0 0 0 1.2px rgb(0 0 0 / 0.22)",
-        }}
-      />
+      {/* The dial (Customize → My Keystones → Dial): a quiet line around every aligned keystone. */}
+      {ring && <span aria-hidden="true" className="pointer-events-none absolute" style={ring} />}
     </div>
   );
 }
-
-/** Space between a My Keystones tile and its ring, px. */
-const HOME_RING_GAP = 5;
 
 /**
  * The member home: claimed keystones at their artwork's own shape, one
@@ -1315,6 +1302,7 @@ export function PlateHome({
     border: borderCss(style.keystoneBorderWidth, style.keystoneBorderColor),
     borderRadius: style.keystoneRadius,
   };
+  const ring = ringCss(style);
 
   return (
     <div
@@ -1373,7 +1361,7 @@ export function PlateHome({
                 className={row ? "shrink-0 snap-center" : undefined}
                 style={row ? { width: style.keystoneSize } : undefined}
               >
-                <HomeTile keystone={k} index={index} frame={frame} />
+                <HomeTile keystone={k} index={index} frame={frame} ring={ring} />
               </motion.div>
             ))}
           </div>

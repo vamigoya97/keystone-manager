@@ -9,7 +9,7 @@ import { isDark } from "@/components/nfc/plate";
 import { Button, useAdminApi } from "./ui";
 import StyleControls, { type StyleGroup } from "./StyleControls";
 import { DropTarget, PhoneCard } from "./PhoneCard";
-import { STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, saturationFilter, type KeystonesStyle, type MenuStyle } from "@/lib/appearance";
+import { RING_STYLES, STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, saturationFilter, type KeystonesStyle, type MenuStyle, type RingStyle } from "@/lib/appearance";
 import { acceptFor, useMediaUpload } from "./MediaPicker";
 
 // The previews are smaller than a phone; these map real sizes onto them.
@@ -65,6 +65,7 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
   const [keystonesLook, setKeystonesLook] = useState<KeystonesStyle | undefined>(operator.appearance?.keystonesStyle);
   const menu = menuStyle(menuLook);
   const tiles = keystonesStyle(keystonesLook);
+  const ringPreview = ringCss(tiles, TILE_PREVIEW);
   const setMenu = (patch: Partial<MenuStyle>) => setMenuLook({ ...menuLook, ...patch });
   const setTiles = (patch: Partial<KeystonesStyle>) => setKeystonesLook({ ...keystonesLook, ...patch });
   // My Keystones ink, as members see it: the operator's text color, else light over a dark page or a strong background.
@@ -239,6 +240,27 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
                 ],
               },
               {
+                // The quiet line around each aligned keystone; close to the edge by default.
+                title: "Dial",
+                fields: [
+                  {
+                    label: "Look",
+                    choice: tiles.ringStyle,
+                    standard: STYLE_LIMITS.ringStyle.standard,
+                    options: RING_STYLES,
+                    onChoice: (v) => setTiles({ ringStyle: v as RingStyle }),
+                  },
+                  ...(tiles.ringStyle === "none"
+                    ? []
+                    : [
+                        { label: "Color", color: keystonesLook?.ringColor, standard: STYLE_LIMITS.ringColor.standard, onColor: (c: string | undefined) => setTiles({ ringColor: c }) },
+                        { label: "Opacity", value: tiles.ringOpacity, unit: "%", ...STYLE_LIMITS.ringOpacity, onChange: (v: number) => setTiles({ ringOpacity: v }) },
+                        { label: "Thickness", value: tiles.ringWidth, unit: "px", ...STYLE_LIMITS.ringWidth, onChange: (v: number) => setTiles({ ringWidth: v }) },
+                        { label: "Distance from edge", value: tiles.ringGap, unit: "px", ...STYLE_LIMITS.ringGap, onChange: (v: number) => setTiles({ ringGap: v }) },
+                      ]),
+                ],
+              },
+              {
                 title: "Layout",
                 fields: [
                   {
@@ -285,17 +307,18 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
             <p className="mt-16 px-6 text-center text-[12px] opacity-70" style={{ color: tilesInk }}>No keystones yet</p>
           ) : (
             keystones.slice(0, 3).map((k) => (
-              <div
-                key={k.slug}
-                className="shrink-0 overflow-hidden"
-                style={{
-                  width: tiles.keystoneSize * TILE_PREVIEW,
-                  borderRadius: tiles.keystoneRadius * TILE_PREVIEW,
-                  border: borderCss(tiles.keystoneBorderWidth, tiles.keystoneBorderColor, TILE_PREVIEW),
-                  boxShadow: keystoneShadow(tiles.keystoneShadow, TILE_PREVIEW),
-                }}
-              >
-                <TokenCard keystone={k} />
+              <div key={k.slug} className="relative shrink-0" style={{ width: tiles.keystoneSize * TILE_PREVIEW }}>
+                <div
+                  className="overflow-hidden"
+                  style={{
+                    borderRadius: tiles.keystoneRadius * TILE_PREVIEW,
+                    border: borderCss(tiles.keystoneBorderWidth, tiles.keystoneBorderColor, TILE_PREVIEW),
+                    boxShadow: keystoneShadow(tiles.keystoneShadow, TILE_PREVIEW),
+                  }}
+                >
+                  <TokenCard keystone={k} />
+                </div>
+                {ringPreview && <span className="absolute" style={ringPreview} />}
               </div>
             ))
           )}

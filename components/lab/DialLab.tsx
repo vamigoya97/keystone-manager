@@ -7,6 +7,21 @@ import type { AccessStatus } from "@/lib/useAccess";
 import PhonePreview from "@/components/admin/PhonePreview";
 import { PlateClaim, PlateVault, type ClaimAccess, type MintPhase } from "@/components/nfc/plate";
 import { RING_LOOKS, type RingLook } from "@/components/nfc/Dial";
+import TokenCard from "@/components/nfc/TokenCard";
+import { RING_STYLES, keystonesStyle, ringCss, type KeystonesStyle } from "@/lib/appearance";
+
+/** Suggested My Keystones dials; each is a set of Customize → My Keystones → Dial values. */
+const HOME_RINGS: { name: string; note: string; look: KeystonesStyle }[] = [
+  { name: "Hug + light halo", note: "Standard: on the edge with a faint white halo, 45%", look: {} },
+  { name: "Hairline", note: "1 px white at 30%, 2 px off the edge", look: { ringStyle: "line", ringOpacity: 30, ringGap: 2 } },
+  { name: "Hug", note: "On the edge itself, no halo: 0 px away, 45%", look: { ringStyle: "line" } },
+  { name: "Quiet keyline", note: "The claim ring's look, faint: reads on light and dark art", look: { ringStyle: "keyline", ringOpacity: 35, ringGap: 2 } },
+  { name: "Soft glow", note: "White line with a faint halo, 2 px off, 40%", look: { ringOpacity: 40, ringGap: 2 } },
+  { name: "Gold foil", note: "Pale gold at 60%, 1 px off: for a premium set", look: { ringStyle: "line", ringColor: "#D9B878", ringOpacity: 60, ringGap: 1 } },
+  { name: "Ink", note: "Near-black at 18%: for light pages, where white disappears", look: { ringStyle: "line", ringColor: "#161616", ringOpacity: 18, ringGap: 2 } },
+  { name: "Lifted", note: "Line with a soft shadow, 3 px off: the card floats", look: { ringStyle: "shadow", ringOpacity: 25, ringGap: 3 } },
+  { name: "None", note: "No dial; the artwork's own shadow only", look: { ringStyle: "none" } },
+];
 
 type State = { status: AccessStatus; access: ClaimAccess; phase: MintPhase; securing?: boolean; error?: string };
 type Case = { id: string; title: string; note: string; state: State };
@@ -51,6 +66,32 @@ export default function DialLab({ keystone, options, items }: { keystone: Public
           </label>
         </div>
       </header>
+
+      <section className="mb-14">
+        <h2 className="mb-1 border-b border-border-subtle pb-3 text-[15px] font-semibold">My Keystones dial</h2>
+        <p className="mb-5 mt-3 max-w-2xl text-[12px] text-text-secondary">
+          Suggestions for the line around each keystone on My Keystones, on the standard light page and on a dark background.
+          Operators set it in Customize → My Keystones Appearance → Dial (look, color, opacity, thickness, distance from edge).
+        </p>
+        <div className="flex flex-wrap gap-6">
+          {HOME_RINGS.map((r) => (
+            <figure key={r.name} className="w-[236px]">
+              <div className="flex overflow-hidden rounded-2xl ring-1 ring-border-subtle">
+                {["#E5E5E2", "#121212"].map((bg) => (
+                  <div key={bg} className="flex flex-1 items-center justify-center py-6" style={{ background: bg }}>
+                    <HomeRingTile keystone={keystone} look={r.look} />
+                  </div>
+                ))}
+              </div>
+              <figcaption className="mt-2">
+                <span className="block text-[13px] font-medium">{r.name}</span>
+                <span className="block text-[12px] text-text-muted">{r.note}</span>
+                <span className="mt-0.5 block font-mono text-[11px] text-text-muted">{ringValues(r.look)}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
 
       <section className="mb-14">
         <h2 className="mb-1 border-b border-border-subtle pb-3 text-[15px] font-semibold">Ring versions</h2>
@@ -158,4 +199,26 @@ function Mini({ keystone, look, state }: { keystone: PublicKeystone; look: RingL
       </div>
     </div>
   );
+}
+
+/** A smaller My Keystones tile with its dial drawn at real thickness and distance, as on a phone. */
+function HomeRingTile({ keystone, look }: { keystone: PublicKeystone; look: KeystonesStyle }) {
+  const st = keystonesStyle(look);
+  const ring = ringCss(st);
+  return (
+    <div className="relative" style={{ width: 92 }}>
+      <div className="overflow-hidden" style={{ borderRadius: st.keystoneRadius, boxShadow: "0 1px 3px rgba(0,0,0,0.2), 0 10px 22px -6px rgba(0,0,0,0.45)" }}>
+        <TokenCard keystone={keystone} />
+      </div>
+      {ring && <span className="pointer-events-none absolute" style={ring} />}
+    </div>
+  );
+}
+
+/** The console values for a suggestion. */
+function ringValues(look: KeystonesStyle) {
+  const st = keystonesStyle(look);
+  if (st.ringStyle === "none") return "Look: None";
+  const name = RING_STYLES.find((r) => r.value === st.ringStyle)?.label;
+  return `${name} · ${st.ringColor} · ${st.ringOpacity}% · ${st.ringWidth}px · ${st.ringGap}px off`;
 }

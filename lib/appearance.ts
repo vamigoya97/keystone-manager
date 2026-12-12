@@ -11,6 +11,8 @@
  * operators saved before these settings existed render exactly as before.
  */
 
+import type { CSSProperties } from "react";
+
 export interface MenuStyle {
   /** Round icon diameter on a phone, in px. */
   iconSize?: number;
@@ -41,6 +43,20 @@ export interface MenuStyle {
 /** How My Keystones lays out the artwork: a vertical column or a sideways-scrolling row. */
 export type KeystonesDirection = "column" | "row";
 
+/**
+ * The dial around each keystone on My Keystones: none; a plain line; a line on
+ * a faint dark band (reads on light and dark artwork); a line with a soft glow
+ * of its own color; or a line with a soft dark shadow.
+ */
+export type RingStyle = "none" | "line" | "keyline" | "glow" | "shadow";
+export const RING_STYLES: { value: RingStyle; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "line", label: "Line" },
+  { value: "keyline", label: "Keyline" },
+  { value: "glow", label: "Glow" },
+  { value: "shadow", label: "Shadow" },
+];
+
 export interface KeystonesStyle {
   /** Keystone artwork width on a phone, in px; each keeps its own proportions. */
   keystoneSize?: number;
@@ -66,6 +82,16 @@ export interface KeystonesStyle {
   keystonesDirection?: KeystonesDirection;
   /** Space between keystones, px; unset uses the direction's standard. */
   keystonesGap?: number;
+  /** The dial around each keystone (RingStyle). */
+  ringStyle?: RingStyle;
+  /** Dial color, #RRGGBB. */
+  ringColor?: string;
+  /** Dial opacity, %. */
+  ringOpacity?: number;
+  /** Dial line thickness, px. */
+  ringWidth?: number;
+  /** Space between the keystone's edge and the dial, px; 0 hugs the edge. */
+  ringGap?: number;
   /** Space between the keystones and the screen's sides, px; unset uses the direction's standard. */
   keystonesPadding?: number;
   /** Page color behind (or instead of) the background media, #RRGGBB. */
@@ -124,6 +150,11 @@ export const STYLE_LIMITS = {
   borderColor: { standard: "#FFFFFF" },
   iconRadius: { min: 0, max: 50, standard: 50 },
   keystoneRadius: { min: 0, max: 48, standard: 10 },
+  ringStyle: { standard: "glow" },
+  ringColor: { standard: "#FFFFFF" },
+  ringOpacity: { min: 0, max: 100, standard: 45 },
+  ringWidth: { min: 1, max: 4, standard: 1 },
+  ringGap: { min: 0, max: 12, standard: 0 },
   iconX: { min: -40, max: 40, standard: 0 },
   iconY: { min: -35, max: 35, standard: 0 },
   keystonesX: { min: -40, max: 40, standard: 0 },
@@ -178,6 +209,11 @@ export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
     keystonesDirection: dir,
     keystonesGap: s?.keystonesGap ?? L.keystonesGap[dir],
     keystonesPadding: s?.keystonesPadding ?? L.keystonesPadding[dir],
+    ringStyle: s?.ringStyle ?? L.ringStyle.standard,
+    ringColor: s?.ringColor ?? L.ringColor.standard,
+    ringOpacity: s?.ringOpacity ?? L.ringOpacity.standard,
+    ringWidth: s?.ringWidth ?? L.ringWidth.standard,
+    ringGap: s?.ringGap ?? L.ringGap.standard,
     backgroundColor: s?.backgroundColor ?? "",
     textColor: s?.textColor ?? "",
   };
@@ -239,6 +275,30 @@ export const borderCss = (width: number, color: string, scale = 1) =>
  * preview it's that preview's size (pass the units). Undefined when unmoved.
  * `translate` stacks with `transform`, so the tap-bump animation still plays.
  */
+const rgba = (hex: string, alpha: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.round(alpha * 1000) / 1000})`;
+};
+
+/**
+ * The dial around a My Keystones tile: styles for an absolutely positioned
+ * element over the tile (it sits `ringGap` outside the tile's edge and follows
+ * its corners). Null when there is no dial. `scale` shrinks it for previews.
+ */
+export function ringCss(s: Pick<Required<KeystonesStyle>, "ringStyle" | "ringColor" | "ringOpacity" | "ringWidth" | "ringGap" | "keystoneRadius">, scale = 1): CSSProperties | null {
+  if (s.ringStyle === "none" || s.ringOpacity <= 0) return null;
+  const w = s.ringWidth * scale;
+  const out = (s.ringGap + s.ringWidth) * scale;
+  const a = s.ringOpacity / 100;
+  const color = rgba(s.ringColor, a);
+  const shadow =
+    s.ringStyle === "keyline" ? `0 0 0 ${w}px ${rgba("#000000", a * 0.7)}, inset 0 0 0 ${w}px ${rgba("#000000", a * 0.7)}`
+    : s.ringStyle === "glow" ? `0 0 ${4 * w + 2 * scale}px ${rgba(s.ringColor, Math.min(1, a * 1.2))}`
+    : s.ringStyle === "shadow" ? `0 ${scale}px ${3 * scale}px ${rgba("#000000", 0.25 + a * 0.4)}`
+    : undefined;
+  return { inset: -out, borderRadius: (s.keystoneRadius + s.ringGap + s.ringWidth) * scale, border: `${w}px solid ${color}`, boxShadow: shadow };
+}
+
 export const shiftCss = (x: number, y: number, ux = "1vw", uy = "1dvh") =>
   x || y ? `calc(${x} * ${ux}) calc(${y} * ${uy})` : undefined;
 
@@ -296,6 +356,11 @@ export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
     keystonesDirection: s.keystonesDirection === "row" || s.keystonesDirection === "column" ? s.keystonesDirection : undefined,
     keystonesGap: int(s.keystonesGap, L.keystonesGap),
     keystonesPadding: int(s.keystonesPadding, L.keystonesPadding),
+    ringStyle: RING_STYLES.some((r) => r.value === s.ringStyle) ? (s.ringStyle as RingStyle) : undefined,
+    ringColor: hex(s.ringColor),
+    ringOpacity: int(s.ringOpacity, L.ringOpacity),
+    ringWidth: int(s.ringWidth, L.ringWidth),
+    ringGap: int(s.ringGap, L.ringGap),
     backgroundColor: hex(s.backgroundColor),
     textColor: hex(s.textColor),
   });

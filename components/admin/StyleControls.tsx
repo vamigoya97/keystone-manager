@@ -24,9 +24,9 @@ export default function StyleControls({ groups, onReset, className = "w-[232px]"
           {g.fields.map((f) => {
             const name = g.title ? `${g.title} ${f.label.toLowerCase()}` : f.label;
             return "onChoice" in f ? (
-              <div key={f.label} className="flex items-center justify-between gap-2 py-1 text-xs">
+              <div key={f.label} className="flex flex-wrap items-center justify-between gap-2 py-1 text-xs">
                 <span className="font-medium">{f.label}</span>
-                <span role="radiogroup" aria-label={name} className="flex rounded-md border border-input p-0.5">
+                <span role="radiogroup" aria-label={name} className="flex max-w-full flex-wrap rounded-md border border-input p-0.5">
                   {f.options.map((o) => (
                     <button
                       key={o.value}
