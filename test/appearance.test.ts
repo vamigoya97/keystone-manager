@@ -58,3 +58,12 @@ test("My Keystones dial: a hugging line with a light halo by default; operators 
   );
   assert.equal(sanitizeKeystonesStyle({ ringStyle: "line" })!.ringStyle, "line");
 });
+
+test("Drop banners: the standard dial on the card itself, kept with the card's shadow; operators can change it", async () => {
+  const { dropsStyle, ringOutline, sanitizeDropsStyle } = await import("../lib/appearance");
+  const look = dropsStyle({});
+  assert.deepEqual(ringOutline(look, keystoneShadow(look.cardShadow)), { outline: "1px solid rgba(255,255,255,0.45)", outlineOffset: 0, boxShadow: "0 0 6px rgba(255,255,255,0.54)" });
+  assert.deepEqual(ringOutline(dropsStyle({ ringStyle: "none" }), "0 1px 2px black"), { boxShadow: "0 1px 2px black" });
+  assert.equal(ringOutline(dropsStyle({ ringStyle: "line", ringGap: 3 }), "0 1px 2px black").boxShadow, "0 1px 2px black");
+  assert.deepEqual(sanitizeDropsStyle({ ringStyle: "keyline", ringOpacity: 300, ringColor: "gold" }), { ringStyle: "keyline", ringOpacity: 100 });
+});

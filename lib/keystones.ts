@@ -11,7 +11,7 @@
  */
 
 import type { NetworkId } from "./networks";
-import type { DropsStyle, KeystonesStyle, MenuStyle } from "./appearance";
+import type { DropsStyle, KeystonesStyle, MenuStyle, RingFields } from "./appearance";
 
 // ── Operators ───────────────────────────────────────────────────
 
@@ -325,6 +325,8 @@ export interface ClaimStyle {
     /** Shadow strength 0–100 (true/false from older saves read as 50/0). */
     shadow?: number | boolean;
   };
+  /** The dial around the artwork (lib/appearance RingFields); missing fields use CLAIM_RING_STANDARD. */
+  dial?: Partial<RingFields>;
   /** The description under the artwork. */
   text?: { size?: number; color?: string; align?: "left" | "center" };
   /**

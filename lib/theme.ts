@@ -1,5 +1,8 @@
 import type { ArtworkPosition, ClaimStyle, Keystone, KeystoneTheme, ThemeMedia, VaultLook } from "./keystones";
-import { sanitizeDropsStyle } from "./appearance";
+import { RING_STANDARD, ringFields, sanitizeDropsStyle, sanitizeRing, type RingFields } from "./appearance";
+
+/** The claim screen's standard dial: the hug + light halo line, brighter than on My Keystones because it carries the steps. */
+export const CLAIM_RING_STANDARD: RingFields = { ...RING_STANDARD, ringOpacity: 80 };
 
 /**
  * Resolving and validating operator customization. Client-safe: the
@@ -61,6 +64,7 @@ export function claimStyle(c: ClaimStyle = {}) {
       shadow: typeof a.shadow === "number" ? a.shadow : a.shadow ? 50 : 0,
     },
     text: { size: c.text?.size ?? 14, color: c.text?.color, align: c.text?.align ?? "center" },
+    dial: ringFields(c.dial, CLAIM_RING_STANDARD),
     alerts: { color: c.alerts?.color, background: c.alerts?.background },
   };
 }
@@ -135,6 +139,7 @@ function claim(v: unknown): ClaimStyle | undefined {
       shadow: typeof c.artwork?.shadow === "boolean" ? (c.artwork.shadow ? 50 : 0) : num(c.artwork?.shadow, L.shadow),
     }),
     text: compact({ size: num(c.text?.size, L.textSize), color: hex(c.text?.color), align: oneOf(c.text?.align, ["left", "center"] as const) }),
+    dial: c.dial && typeof c.dial === "object" ? compact(sanitizeRing(c.dial)) : undefined,
     // Colors only: the wording is fixed, and any saved before is dropped on the next save.
     alerts: compact({
       color: hex(c.alerts?.color),

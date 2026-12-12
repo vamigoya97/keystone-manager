@@ -57,6 +57,22 @@ export const RING_STYLES: { value: RingStyle; label: string }[] = [
   { value: "shadow", label: "Shadow" },
 ];
 
+/** A dial's settings, all filled in (My Keystones tiles, drop cards, the claim screen). */
+export type RingFields = { ringStyle: RingStyle; ringColor: string; ringOpacity: number; ringWidth: number; ringGap: number };
+/** The standard dial: a 1 px white line on the edge with a light halo ("Hug + light halo"). */
+export const RING_STANDARD: RingFields = { ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 45, ringWidth: 1, ringGap: 0 };
+
+/** Saved dial fields over a standard. */
+export function ringFields(s: Partial<RingFields> | undefined, standard: RingFields = RING_STANDARD): RingFields {
+  return {
+    ringStyle: s?.ringStyle ?? standard.ringStyle,
+    ringColor: s?.ringColor ?? standard.ringColor,
+    ringOpacity: s?.ringOpacity ?? standard.ringOpacity,
+    ringWidth: s?.ringWidth ?? standard.ringWidth,
+    ringGap: s?.ringGap ?? standard.ringGap,
+  };
+}
+
 export interface KeystonesStyle {
   /** Keystone artwork width on a phone, in px; each keeps its own proportions. */
   keystoneSize?: number;
@@ -121,6 +137,12 @@ export interface DropsStyle {
   cardBorderWidth?: number;
   /** Card border color, #RRGGBB. */
   cardBorderColor?: string;
+  /** The dial around each card (RingStyle); the rest as on My Keystones. */
+  ringStyle?: RingStyle;
+  ringColor?: string;
+  ringOpacity?: number;
+  ringWidth?: number;
+  ringGap?: number;
   /** Cards in a column (standard) or a sideways-scrolling row. */
   cardsDirection?: KeystonesDirection;
   /** Cards shift from their standard spot, % of the screen width (negative is left). */
@@ -209,11 +231,7 @@ export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
     keystonesDirection: dir,
     keystonesGap: s?.keystonesGap ?? L.keystonesGap[dir],
     keystonesPadding: s?.keystonesPadding ?? L.keystonesPadding[dir],
-    ringStyle: s?.ringStyle ?? L.ringStyle.standard,
-    ringColor: s?.ringColor ?? L.ringColor.standard,
-    ringOpacity: s?.ringOpacity ?? L.ringOpacity.standard,
-    ringWidth: s?.ringWidth ?? L.ringWidth.standard,
-    ringGap: s?.ringGap ?? L.ringGap.standard,
+    ...ringFields(s),
     backgroundColor: s?.backgroundColor ?? "",
     textColor: s?.textColor ?? "",
   };
@@ -230,6 +248,7 @@ export function dropsStyle(s?: DropsStyle): Required<DropsStyle> {
     cardRadius: s?.cardRadius ?? L.cardRadius.standard,
     cardBorderWidth: s?.cardBorderWidth ?? L.borderWidth.standard,
     cardBorderColor: s?.cardBorderColor ?? L.borderColor.standard,
+    ...ringFields(s),
     cardsDirection: s?.cardsDirection ?? L.keystonesDirection.standard,
     cardsX: s?.cardsX ?? L.cardsX.standard,
     cardsY: s?.cardsY ?? L.cardsY.standard,
@@ -275,7 +294,7 @@ export const borderCss = (width: number, color: string, scale = 1) =>
  * preview it's that preview's size (pass the units). Undefined when unmoved.
  * `translate` stacks with `transform`, so the tap-bump animation still plays.
  */
-const rgba = (hex: string, alpha: number) => {
+export const rgba = (hex: string, alpha: number) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.round(alpha * 1000) / 1000})`;
 };
@@ -299,6 +318,28 @@ export function ringCss(s: Pick<Required<KeystonesStyle>, "ringStyle" | "ringCol
   return { inset: -out, borderRadius: (s.keystoneRadius + s.ringGap + s.ringWidth) * scale, border: `${w}px solid ${color}`, boxShadow: shadow };
 }
 
+/**
+ * The dial drawn on an element itself (an outline, so it moves with the element
+ * and isn't clipped by its overflow): for drop cards. `shadow` is the card's
+ * own shadow, kept under the dial's glow or shadow.
+ */
+export function ringOutline(f: RingFields, shadow?: string): CSSProperties {
+  const base = shadow && shadow !== "none" ? shadow : undefined;
+  if (f.ringStyle === "none" || f.ringOpacity <= 0) return { boxShadow: base };
+  const a = f.ringOpacity / 100;
+  const w = f.ringWidth;
+  const extra =
+    f.ringStyle === "keyline" ? `0 0 0 ${f.ringGap + 2 * w}px ${rgba("#000000", a * 0.7)}`
+    : f.ringStyle === "glow" ? `0 0 ${4 * w + 2}px ${rgba(f.ringColor, Math.min(1, a * 1.2))}`
+    : f.ringStyle === "shadow" ? `0 1px 3px ${rgba("#000000", 0.25 + a * 0.4)}`
+    : undefined;
+  return {
+    outline: `${w}px solid ${rgba(f.ringColor, a)}`,
+    outlineOffset: f.ringGap,
+    boxShadow: [extra, base].filter(Boolean).join(", ") || undefined,
+  };
+}
+
 export const shiftCss = (x: number, y: number, ux = "1vw", uy = "1dvh") =>
   x || y ? `calc(${x} * ${ux}) calc(${y} * ${uy})` : undefined;
 
@@ -314,6 +355,18 @@ const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v
 function compact<T extends object>(o: T): T | undefined {
   const out = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
   return Object.keys(out).length ? out : undefined;
+}
+
+/** A submitted dial's fields, clamped; unknown or invalid ones are left out. */
+export function sanitizeRing(s: Record<string, unknown>): Partial<RingFields> {
+  const L = STYLE_LIMITS;
+  return {
+    ringStyle: RING_STYLES.some((r) => r.value === s.ringStyle) ? (s.ringStyle as RingStyle) : undefined,
+    ringColor: hex(s.ringColor),
+    ringOpacity: int(s.ringOpacity, L.ringOpacity),
+    ringWidth: int(s.ringWidth, L.ringWidth),
+    ringGap: int(s.ringGap, L.ringGap),
+  };
 }
 
 /** Clamps a submitted Main Menu style; unknown fields are dropped. */
@@ -356,11 +409,7 @@ export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
     keystonesDirection: s.keystonesDirection === "row" || s.keystonesDirection === "column" ? s.keystonesDirection : undefined,
     keystonesGap: int(s.keystonesGap, L.keystonesGap),
     keystonesPadding: int(s.keystonesPadding, L.keystonesPadding),
-    ringStyle: RING_STYLES.some((r) => r.value === s.ringStyle) ? (s.ringStyle as RingStyle) : undefined,
-    ringColor: hex(s.ringColor),
-    ringOpacity: int(s.ringOpacity, L.ringOpacity),
-    ringWidth: int(s.ringWidth, L.ringWidth),
-    ringGap: int(s.ringGap, L.ringGap),
+    ...sanitizeRing(s),
     backgroundColor: hex(s.backgroundColor),
     textColor: hex(s.textColor),
   });
@@ -380,6 +429,7 @@ export function sanitizeDropsStyle(v: unknown): DropsStyle | undefined {
     cardRadius: int(s.cardRadius, L.cardRadius),
     cardBorderWidth: int(s.cardBorderWidth, L.borderWidth),
     cardBorderColor: hex(s.cardBorderColor),
+    ...sanitizeRing(s),
     cardsDirection: s.cardsDirection === "row" || s.cardsDirection === "column" ? s.cardsDirection : undefined,
     cardsX: int(s.cardsX, L.cardsX),
     cardsY: int(s.cardsY, L.cardsY),

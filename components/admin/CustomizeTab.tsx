@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import type { ClaimStyle, Keystone, KeystoneTheme, ThemeMedia } from "@/lib/keystones";
-import { CLAIM_LIMITS, MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS, claimStyle, sanitizeTheme } from "@/lib/theme";
+import { CLAIM_LIMITS, CLAIM_RING_STANDARD, MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS, claimStyle, sanitizeTheme } from "@/lib/theme";
 import { PlateClaim, PlateDrops, type ClaimAccess, type MintPhase, type PlateKeystone } from "@/components/nfc/plate";
-import { STYLE_LIMITS, dropsStyle, type DropsStyle } from "@/lib/appearance";
+import { RING_STANDARD, STYLE_LIMITS, dropsStyle, type DropsStyle } from "@/lib/appearance";
+import { dialGroup } from "./dialGroup";
 import { consoleDrops } from "@/lib/drops";
 import type { MemberDrop } from "@/lib/keystones";
 import type { AccessStatus } from "@/lib/useAccess";
@@ -122,7 +123,7 @@ export default function CustomizeTab({
   );
   const card = { status, statusTone, actions };
   const lookChanged =
-    !!theme.claim?.backgroundColor || theme.claim?.dim !== undefined || theme.claim?.opacity !== undefined || theme.claim?.saturation !== undefined || !!theme.claim?.text?.color || !!theme.claim?.artwork;
+    !!theme.claim?.backgroundColor || theme.claim?.dim !== undefined || theme.claim?.opacity !== undefined || theme.claim?.saturation !== undefined || !!theme.claim?.text?.color || !!theme.claim?.artwork || !!theme.claim?.dial;
 
   return (
     // Side by side at one shared height; scrolls sideways when the window is narrower than both.
@@ -143,7 +144,7 @@ export default function CustomizeTab({
           <StyleControls
             onReset={
               lookChanged
-                ? () => patchClaim((c) => ({ ...c, backgroundColor: undefined, dim: undefined, opacity: undefined, saturation: undefined, artwork: undefined, text: c.text && { ...c.text, color: undefined } }))
+                ? () => patchClaim((c) => ({ ...c, backgroundColor: undefined, dim: undefined, opacity: undefined, saturation: undefined, artwork: undefined, dial: undefined, text: c.text && { ...c.text, color: undefined } }))
                 : undefined
             }
             groups={[
@@ -157,6 +158,8 @@ export default function CustomizeTab({
                   { label: "Border color", color: theme.claim?.artwork?.borderColor, standard: "#FFFFFF", onColor: (v) => setClaim("artwork", { borderColor: v }) },
                 ],
               },
+              // The ring around the artwork that lights up through the claim.
+              dialGroup(style.dial, theme.claim?.dial, CLAIM_RING_STANDARD, (patch) => setClaim("dial", patch)),
               {
                 title: "Layout",
                 fields: [
@@ -224,6 +227,7 @@ export default function CustomizeTab({
                   },
                 ],
               },
+              dialGroup(cards, dropsLook, RING_STANDARD, setCards),
               {
                 title: "Layout",
                 fields: [

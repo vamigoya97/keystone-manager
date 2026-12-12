@@ -47,3 +47,11 @@ test("claim wording is fixed: saved wording is dropped and ignored, alert colors
   const old = { name: "K", description: "", theme: { claim: { alerts: { vault: "Wait" } } } } as any;
   assert.equal(resolveTheme(old).claim.vault, "Forging…");
 });
+
+test("Claim dial: hug + light halo at 80% unless the operator changed it; saved values are clamped", async () => {
+  const { claimStyle, sanitizeTheme } = await import("../lib/theme");
+  assert.deepEqual(claimStyle({}).dial, { ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 80, ringWidth: 1, ringGap: 0 });
+  assert.equal(claimStyle({ dial: { ringStyle: "keyline", ringGap: 3 } }).dial.ringGap, 3);
+  assert.deepEqual(sanitizeTheme({ claim: { dial: { ringStyle: "shadow", ringWidth: 9, ringColor: "#abcdef", nope: 1 } } }).claim, { dial: { ringStyle: "shadow", ringWidth: 4, ringColor: "#ABCDEF" } });
+  assert.equal(sanitizeTheme({ claim: { dial: { ringStyle: "sparkle" } } }).claim, undefined);
+});

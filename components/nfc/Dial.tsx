@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import type { OrbStage } from "./KeystoneOrb";
+import { rgba, type RingFields } from "@/lib/appearance";
 
 /**
  * Dial (research doc, Track A, A-R2 "Ring"): one continuous line of light
@@ -37,6 +38,27 @@ export const RING_LOOKS = {
   hugHalo: { name: "Hug + light halo", note: "1 px line on the artwork's edge, faint white halo, as on My Keystones (live)", line: 1, color: "rgb(255 255 255 / 0.8)", gap: 0.5, filter: "drop-shadow(0 0 3px rgb(255 255 255 / 0.6))" },
 } as const satisfies Record<string, { name: string; note: string; line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string } }>;
 export type RingLook = keyof typeof RING_LOOKS;
+
+type Drawn = { line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string }; hidden?: boolean };
+
+/** How to draw the ring: a lab look, else the operator's dial settings, else the live look. */
+function drawn(look: RingLook | undefined, ring: RingFields | undefined): Drawn {
+  if (look || !ring) return RING_LOOKS[look ?? "hugHalo"];
+  const a = ring.ringOpacity / 100;
+  const w = ring.ringWidth;
+  return {
+    line: w,
+    color: rgba(ring.ringColor, a),
+    // The line's centre: its inner edge sits ringGap off the artwork.
+    gap: ring.ringGap + w / 2,
+    filter:
+      ring.ringStyle === "glow" ? `drop-shadow(0 0 ${2 + w}px ${rgba(ring.ringColor, Math.min(1, a * 0.75))})`
+      : ring.ringStyle === "shadow" ? `drop-shadow(0 1px 2px ${rgba("#000000", 0.3 + a * 0.35)})`
+      : undefined,
+    under: ring.ringStyle === "keyline" ? { width: w + 3, color: rgba("#000000", Math.min(0.6, a * 0.45)) } : undefined,
+    hidden: ring.ringStyle === "none" || a <= 0,
+  };
+}
 const LEN = GAP; // room the ring takes beyond the artwork, for the wording below
 const HOLD_MS = 1000;
 /** Checking (light circling the ring) stays on screen at least this long before Tap to sign in (Victor: longer, 2026-12-12). */
@@ -51,7 +73,7 @@ const HOLD_SCALE = 0.86;
 const signInOpen = () => typeof document !== "undefined" && !!document.getElementById("privy-modal-content");
 
 /** A rounded rect `gap` outside the artwork, starting at top centre, clockwise. */
-function ring(w: number, h: number, radius: number, gap = GAP): string {
+function ringPath(w: number, h: number, radius: number, gap = GAP): string {
   const r = Math.min(radius + gap, (w + 2 * gap) / 2, (h + 2 * gap) / 2);
   const x0 = -gap, y0 = -gap, x1 = w + gap, y1 = h + gap;
   return `M ${w / 2} ${y0} H ${x1 - r} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} V ${y1 - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y1} H ${x0 + r} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} V ${y0 + r} A ${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
@@ -62,7 +84,8 @@ export default function Dial({
   failedStep,
   message,
   alignMessage = "Aligning…",
-  look = "hugHalo",
+  look,
+  ring,
   label,
   radius = 0,
   style,
@@ -79,6 +102,8 @@ export default function Dial({
   alignMessage?: string;
   /** How the ring is drawn (RING_LOOKS); the live claim screen uses "hugHalo". */
   look?: RingLook;
+  /** The operator's dial settings (Customize → Claim Screen → Dial); used when no lab `look` is given. */
+  ring?: RingFields;
   /** Accessible name when the artwork is a button (sign in, or enter). */
   label: string;
   /** The artwork's corner radius, px, so the ring follows it. */
@@ -101,8 +126,9 @@ export default function Dial({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const gap: number = (RING_LOOKS[look] as { gap?: number }).gap ?? GAP;
-  const d = useMemo(() => (size.w ? ring(size.w, size.h, radius, gap) : ""), [size.w, size.h, radius, gap]);
+  const L = drawn(look, ring);
+  const gap = L.gap ?? GAP;
+  const d = useMemo(() => (size.w ? ringPath(size.w, size.h, radius, gap) : ""), [size.w, size.h, radius, gap]);
 
   // "Checking item…" stays at least MIN_CHECK_MS. After a claim, "Aligning…"
   // waits for the sign-in sheet to close, then stays at least MIN_ALIGN_MS,
@@ -165,7 +191,6 @@ export default function Dial({
   };
   const press = useTransform(p, [0, 1], [1, HOLD_SCALE]);
 
-  const L: { line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string } } = RING_LOOKS[look];
   const waiting = shown === "aligning" || shown === "signing" || shown === "forging";
   const tapNow = shown === "ready" || shown === "enter";
   const breathe = tapNow && !reduced && hv === 0;
@@ -191,7 +216,7 @@ export default function Dial({
         animate={breathe ? { opacity: [0.5, 1, 0.5] } : { opacity: 1 }}
         transition={breathe ? { duration: 1.4, repeat: Infinity } : { duration: 0.2 }}
       >
-        {d && (
+        {d && !L.hidden && (
           <>
             {/* A dark band under the ring, for looks that have one. */}
             {L.under && (

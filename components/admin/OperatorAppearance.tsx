@@ -9,7 +9,8 @@ import { isDark } from "@/components/nfc/plate";
 import { Button, useAdminApi } from "./ui";
 import StyleControls, { type StyleGroup } from "./StyleControls";
 import { DropTarget, PhoneCard } from "./PhoneCard";
-import { RING_STYLES, STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, saturationFilter, type KeystonesStyle, type MenuStyle, type RingStyle } from "@/lib/appearance";
+import { RING_STANDARD, STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, saturationFilter, type KeystonesStyle, type MenuStyle } from "@/lib/appearance";
+import { dialGroup } from "./dialGroup";
 import { acceptFor, useMediaUpload } from "./MediaPicker";
 
 // The previews are smaller than a phone; these map real sizes onto them.
@@ -239,27 +240,8 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
                   { label: "Border color", color: keystonesLook?.keystoneBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setTiles({ keystoneBorderColor: c }) },
                 ],
               },
-              {
-                // The quiet line around each aligned keystone; close to the edge by default.
-                title: "Dial",
-                fields: [
-                  {
-                    label: "Look",
-                    choice: tiles.ringStyle,
-                    standard: STYLE_LIMITS.ringStyle.standard,
-                    options: RING_STYLES,
-                    onChoice: (v) => setTiles({ ringStyle: v as RingStyle }),
-                  },
-                  ...(tiles.ringStyle === "none"
-                    ? []
-                    : [
-                        { label: "Color", color: keystonesLook?.ringColor, standard: STYLE_LIMITS.ringColor.standard, onColor: (c: string | undefined) => setTiles({ ringColor: c }) },
-                        { label: "Opacity", value: tiles.ringOpacity, unit: "%", ...STYLE_LIMITS.ringOpacity, onChange: (v: number) => setTiles({ ringOpacity: v }) },
-                        { label: "Thickness", value: tiles.ringWidth, unit: "px", ...STYLE_LIMITS.ringWidth, onChange: (v: number) => setTiles({ ringWidth: v }) },
-                        { label: "Distance from edge", value: tiles.ringGap, unit: "px", ...STYLE_LIMITS.ringGap, onChange: (v: number) => setTiles({ ringGap: v }) },
-                      ]),
-                ],
-              },
+              // The quiet line around each aligned keystone; hugging the edge with a light halo by default.
+              dialGroup(tiles, keystonesLook, RING_STANDARD, setTiles),
               {
                 title: "Layout",
                 fields: [

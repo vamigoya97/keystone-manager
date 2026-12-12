@@ -19,7 +19,7 @@ import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
 import AudioCard, { AudioNote } from "./AudioCard";
-import { borderCss, dropAspect, dropsStyle, keystoneShadow, keystonesStyle, ringCss, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
+import { borderCss, dropAspect, dropsStyle, keystoneShadow, keystonesStyle, ringCss, ringOutline, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
 /**
@@ -379,6 +379,7 @@ export function PlateClaim({
                 stage={orbStage}
                 failedStep={dialFailedStep}
                 look={dialLook}
+                ring={t.style.dial}
                 message={dialText}
                 label={enterable ? t.enterButton : t.claimButton}
                 radius={art.radius || 0}
@@ -910,7 +911,8 @@ export function PlateDrops({
     aspectRatio: dropAspect(look.cardShape),
     borderRadius: look.cardRadius,
     border: borderCss(look.cardBorderWidth, look.cardBorderColor),
-    boxShadow: keystoneShadow(look.cardShadow),
+    // The dial (Customize → Drops Window → Dial), drawn on the card so it moves with it.
+    ...ringOutline(look, keystoneShadow(look.cardShadow)),
   };
   return (
     <div
