@@ -1,5 +1,7 @@
 "use client";
 
+import type { KeystoneLook } from "@/lib/appearance";
+
 /* eslint-disable @next/next/no-img-element */
 import GlowBars from "@/components/GlowBars";
 import { useEffect, useState } from "react";
@@ -35,6 +37,8 @@ export type MemberKeystone = {
   /** Decided server-side from current on-chain holdings + claim records. */
   status: KeystoneStatus;
   photos: number;
+  /** The keystone's look on every page (corners, shadow, dial), resolved (lib/theme resolveLook). */
+  look?: KeystoneLook;
 };
 
 export function useKeystones() {

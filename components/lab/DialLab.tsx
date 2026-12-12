@@ -8,10 +8,10 @@ import PhonePreview from "@/components/admin/PhonePreview";
 import { PlateClaim, PlateVault, type ClaimAccess, type MintPhase } from "@/components/nfc/plate";
 import { RING_LOOKS, type RingLook } from "@/components/nfc/Dial";
 import TokenCard from "@/components/nfc/TokenCard";
-import { RING_STYLES, keystonesStyle, ringCss, type KeystonesStyle } from "@/lib/appearance";
+import { RING_STYLES, keystoneLook, ringCss, type KeystoneLook } from "@/lib/appearance";
 
 /** Suggested My Keystones dials; each is a set of Customize → My Keystones → Dial values. */
-const HOME_RINGS: { name: string; note: string; look: KeystonesStyle }[] = [
+const HOME_RINGS: { name: string; note: string; look: KeystoneLook }[] = [
   { name: "Hug + light halo", note: "Standard: on the edge with a faint white halo, 45%", look: {} },
   { name: "Hairline", note: "1 px white at 30%, 2 px off the edge", look: { ringStyle: "line", ringOpacity: 30, ringGap: 2 } },
   { name: "Hug", note: "On the edge itself, no halo: 0 px away, 45%", look: { ringStyle: "line" } },
@@ -202,12 +202,12 @@ function Mini({ keystone, look, state }: { keystone: PublicKeystone; look: RingL
 }
 
 /** A smaller My Keystones tile with its dial drawn at real thickness and distance, as on a phone. */
-function HomeRingTile({ keystone, look }: { keystone: PublicKeystone; look: KeystonesStyle }) {
-  const st = keystonesStyle(look);
+function HomeRingTile({ keystone, look }: { keystone: PublicKeystone; look: KeystoneLook }) {
+  const st = keystoneLook(look);
   const ring = ringCss(st);
   return (
     <div className="relative" style={{ width: 92 }}>
-      <div className="overflow-hidden" style={{ borderRadius: st.keystoneRadius, boxShadow: "0 1px 3px rgba(0,0,0,0.2), 0 10px 22px -6px rgba(0,0,0,0.45)" }}>
+      <div className="overflow-hidden" style={{ borderRadius: st.radius, boxShadow: "0 1px 3px rgba(0,0,0,0.2), 0 10px 22px -6px rgba(0,0,0,0.45)" }}>
         <TokenCard keystone={keystone} />
       </div>
       {ring && <span className="pointer-events-none absolute" style={ring} />}
@@ -216,8 +216,8 @@ function HomeRingTile({ keystone, look }: { keystone: PublicKeystone; look: Keys
 }
 
 /** The console values for a suggestion. */
-function ringValues(look: KeystonesStyle) {
-  const st = keystonesStyle(look);
+function ringValues(look: KeystoneLook) {
+  const st = keystoneLook(look);
   if (st.ringStyle === "none") return "Look: None";
   const name = RING_STYLES.find((r) => r.value === st.ringStyle)?.label;
   return `${name} · ${st.ringColor} · ${st.ringOpacity}% · ${st.ringWidth}px · ${st.ringGap}px off`;

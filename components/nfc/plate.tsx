@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { galleryKind, type GalleryItem, type MemberDrop, type PublicKeystone, type ThemeMedia } from "@/lib/keystones";
 import { ORIGINAL_TITLE, UNTITLED_DROP, itemDrop } from "@/lib/drops";
 import { KIND_LABEL, formatDuration, isDarkColor, itemTitle } from "@/lib/gallery";
-import { mediaUrl, resolveTheme } from "@/lib/theme";
+import { mediaUrl, resolveLook, resolveTheme } from "@/lib/theme";
 import { motion, useReducedMotion as useMotionReducedMotion } from "motion/react";
 import Link from "next/link";
 import type { AccessStatus } from "@/lib/useAccess";
@@ -19,7 +19,7 @@ import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
 import AudioCard, { AudioNote } from "./AudioCard";
-import { dropAspect, dropsStyle, keystoneShadow, keystonesStyle, ringCss, ringOutline, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
+import { dropAspect, dropsStyle, keystoneLook, keystoneShadow, keystonesStyle, ringCss, ringOutline, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
 /**
@@ -268,12 +268,14 @@ export function PlateClaim({
   const [press, setPress] = useState(0);
   const t = resolveTheme(keystone).claim;
   const art = t.style.artwork;
+  // Corners, shadow and dial: the keystone's look, the same on every page.
+  const look = resolveLook(keystone.theme);
   const artworkFrame: CSSProperties = {
     width: `${art.size}%`,
     // Layout → X/Y: % of the screen (of the preview's frame when contained).
     translate: shiftCss(art.x, art.y, contained ? "1cqw" : "1vw", contained ? "1cqh" : "1dvh"),
-    borderRadius: art.radius || undefined,
-    boxShadow: art.shadow ? keystoneShadow(art.shadow) : undefined,
+    borderRadius: look.radius || undefined,
+    boxShadow: look.shadow ? keystoneShadow(look.shadow) : undefined,
   };
   // Once Privy reports success the screen moves on at once: no lingering "Signing in…" while access is checked.
   const vaulting = phase === "minting" || phase === "minted" || (securing && signedIn);
@@ -378,10 +380,10 @@ export function PlateClaim({
                 stage={orbStage}
                 failedStep={dialFailedStep}
                 look={dialLook}
-                ring={t.style.dial}
+                ring={look}
                 message={dialText}
                 label={enterable ? t.enterButton : t.claimButton}
-                radius={art.radius || 0}
+                radius={look.radius}
                 style={{ width: artworkFrame.width, translate: artworkFrame.translate }}
                 onActivate={action}
                 onEnter={onEnter}
@@ -1233,8 +1235,12 @@ function BackArrow({ href, onClick, label }: {
  * loads it holds a 4:5 frame (the usual keystone shape), so there's never an
  * empty, zero-height tile showing only its shadow.
  */
-function HomeTile({ keystone: k, index = 0, frame, ring }: { keystone: MemberKeystone; index?: number; /** Shadow, border and radius (operator setting). */ frame: CSSProperties; /** The dial around it (ringCss), if any. */ ring: CSSProperties | null }) {
+function HomeTile({ keystone: k, index = 0 }: { keystone: MemberKeystone; index?: number }) {
   const [ratio, setRatio] = useState<number | null>(null);
+  // The keystone's own look (Customize → Keystone), as on its claim screen.
+  const look = keystoneLook(k.look);
+  const frame: CSSProperties = { boxShadow: keystoneShadow(look.shadow), borderRadius: look.radius };
+  const ring = ringCss(look);
   return (
     // The tap bump moves the tile and its ring together.
     <div className="tap-cue relative" style={{ animationDelay: `${(index % 6) * 0.25}s` }}>
@@ -1262,7 +1268,7 @@ function HomeTile({ keystone: k, index = 0, frame, ring }: { keystone: MemberKey
           />
         )}
       </Link>
-      {/* The dial (Customize → My Keystones → Dial): a quiet line around every aligned keystone. */}
+      {/* The keystone's dial: a quiet line around every aligned keystone. */}
       {ring && <span aria-hidden="true" className="pointer-events-none absolute" style={ring} />}
     </div>
   );
@@ -1297,11 +1303,6 @@ export function PlateHome({
   const style = keystonesStyle(look);
   const row = style.keystonesDirection === "row";
   const shift = shiftCss(style.keystonesX, style.keystonesY, contained ? "1cqw" : "1vw", contained ? "1cqh" : "1dvh");
-  const frame: CSSProperties = {
-    boxShadow: keystoneShadow(style.keystoneShadow),
-    borderRadius: style.keystoneRadius,
-  };
-  const ring = ringCss(style);
 
   return (
     <div
@@ -1360,7 +1361,7 @@ export function PlateHome({
                 className={row ? "shrink-0 snap-center" : undefined}
                 style={row ? { width: style.keystoneSize } : undefined}
               >
-                <HomeTile keystone={k} index={index} frame={frame} ring={ring} />
+                <HomeTile keystone={k} index={index} />
               </motion.div>
             ))}
           </div>

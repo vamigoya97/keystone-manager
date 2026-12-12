@@ -9,6 +9,7 @@ import {
   type Operator,
 } from "@/lib/keystones";
 import { listKeystones, listOperators } from "@/lib/store";
+import { resolveLook } from "@/lib/theme";
 
 /**
  * Keystone status, decided with the same rules as the gallery:
@@ -80,5 +81,6 @@ function toView(exp: Keystone, operator: Operator | undefined, member: Member | 
     claimedAt: member?.claimedAt ?? null,
     status,
     photos: exp.gallery.length,
+    look: resolveLook(exp.theme),
   };
 }

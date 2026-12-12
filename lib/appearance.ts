@@ -73,19 +73,38 @@ export function ringFields(s: Partial<RingFields> | undefined, standard: RingFie
   };
 }
 
+/**
+ * How a keystone looks wherever it appears (the claim screen, My Keystones):
+ * its corners, shadow and dial. Set per keystone in its Customize tab; each
+ * page sets only its own background and layout (Victor, 2026-12-12).
+ */
+export interface KeystoneLook extends Partial<RingFields> {
+  /** Corner radius in px. */
+  radius?: number;
+  /** Shadow strength, 0 (none) to 100. */
+  shadow?: number;
+}
+export type KeystoneLookFields = Required<KeystoneLook>;
+
+/** A keystone's look with the standard filled in: 10 px corners, a soft shadow, the hug + light halo dial. */
+export function keystoneLook(l?: KeystoneLook): KeystoneLookFields {
+  return {
+    radius: l?.radius ?? STYLE_LIMITS.keystoneRadius.standard,
+    shadow: l?.shadow ?? STYLE_LIMITS.shadow.standard,
+    ...ringFields(l),
+  };
+}
+
+/** My Keystones, per operator: the page's background and how the keystones are laid out. */
 export interface KeystonesStyle {
   /** Keystone artwork width on a phone, in px; each keeps its own proportions. */
   keystoneSize?: number;
-  /** Keystone shadow strength, 0 (none) to 100. */
-  keystoneShadow?: number;
   /** Background saturation, % (0 grey, 100 as uploaded, 200 vivid). */
   saturation?: number;
   /** Background opacity, % (0 hides it, 100 as uploaded). */
   opacity?: number;
   /** How much the background is darkened, % (0 none, the standard; 100 black). */
   dim?: number;
-  /** Keystone corner radius in px. */
-  keystoneRadius?: number;
   /** Keystones shift from their standard spot, % of the screen width (negative is left). */
   keystonesX?: number;
   /** Keystones shift from their standard spot, % of the screen height (negative is up). */
@@ -94,16 +113,6 @@ export interface KeystonesStyle {
   keystonesDirection?: KeystonesDirection;
   /** Space between keystones, px; unset uses the direction's standard. */
   keystonesGap?: number;
-  /** The dial around each keystone (RingStyle). */
-  ringStyle?: RingStyle;
-  /** Dial color, #RRGGBB. */
-  ringColor?: string;
-  /** Dial opacity, %. */
-  ringOpacity?: number;
-  /** Dial line thickness, px. */
-  ringWidth?: number;
-  /** Space between the keystone's edge and the dial, px; 0 hugs the edge. */
-  ringGap?: number;
   /** Space between the keystones and the screen's sides, px; unset uses the direction's standard. */
   keystonesPadding?: number;
   /** Page color behind (or instead of) the background media, #RRGGBB. */
@@ -125,6 +134,8 @@ export interface DropsStyle {
   cardGap?: number;
   /** Space around the cards (from the screen's edges), px. */
   cardPadding?: number;
+  // The card's look (cardShape, cardShadow, cardRadius, ring*) is the same on every page drops appear;
+  // the rest is the Drops window's own layout and background.
   /** Card shadow strength, 0 (none) to 100. */
   cardShadow?: number;
   /** Card corner radius in px. */
@@ -211,17 +222,14 @@ export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
   const dir = s?.keystonesDirection ?? L.keystonesDirection.standard;
   return {
     keystoneSize: s?.keystoneSize ?? L.keystoneSize.standard,
-    keystoneShadow: s?.keystoneShadow ?? L.shadow.standard,
     saturation: s?.saturation ?? L.saturation.standard,
     opacity: s?.opacity ?? L.opacity.standard,
     dim: s?.dim ?? L.dim.standard,
-    keystoneRadius: s?.keystoneRadius ?? L.keystoneRadius.standard,
     keystonesX: s?.keystonesX ?? L.keystonesX.standard,
     keystonesY: s?.keystonesY ?? L.keystonesY.standard,
     keystonesDirection: dir,
     keystonesGap: s?.keystonesGap ?? L.keystonesGap[dir],
     keystonesPadding: s?.keystonesPadding ?? L.keystonesPadding[dir],
-    ...ringFields(s),
     backgroundColor: s?.backgroundColor ?? "",
     textColor: s?.textColor ?? "",
   };
@@ -288,11 +296,11 @@ export const rgba = (hex: string, alpha: number) => {
 };
 
 /**
- * The dial around a My Keystones tile: styles for an absolutely positioned
+ * The dial around a keystone tile: styles for an absolutely positioned
  * element over the tile (it sits `ringGap` outside the tile's edge and follows
  * its corners). Null when there is no dial. `scale` shrinks it for previews.
  */
-export function ringCss(s: Pick<Required<KeystonesStyle>, "ringStyle" | "ringColor" | "ringOpacity" | "ringWidth" | "ringGap" | "keystoneRadius">, scale = 1): CSSProperties | null {
+export function ringCss(s: RingFields & { radius: number }, scale = 1): CSSProperties | null {
   if (s.ringStyle === "none" || s.ringOpacity <= 0) return null;
   const w = s.ringWidth * scale;
   const out = (s.ringGap + s.ringWidth) * scale;
@@ -303,7 +311,7 @@ export function ringCss(s: Pick<Required<KeystonesStyle>, "ringStyle" | "ringCol
     : s.ringStyle === "glow" ? `0 0 ${4 * w + 2 * scale}px ${rgba(s.ringColor, Math.min(1, a * 1.2))}`
     : s.ringStyle === "shadow" ? `0 ${scale}px ${3 * scale}px ${rgba("#000000", 0.25 + a * 0.4)}`
     : undefined;
-  return { inset: -out, borderRadius: (s.keystoneRadius + s.ringGap + s.ringWidth) * scale, border: `${w}px solid ${color}`, boxShadow: shadow };
+  return { inset: -out, borderRadius: (s.radius + s.ringGap + s.ringWidth) * scale, border: `${w}px solid ${color}`, boxShadow: shadow };
 }
 
 /**
@@ -385,17 +393,14 @@ export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
   const L = STYLE_LIMITS;
   return compact<KeystonesStyle>({
     keystoneSize: int(s.keystoneSize, L.keystoneSize),
-    keystoneShadow: int(s.keystoneShadow, L.shadow),
     saturation: int(s.saturation, L.saturation),
     opacity: int(s.opacity, L.opacity),
     dim: int(s.dim, L.dim),
-    keystoneRadius: int(s.keystoneRadius, L.keystoneRadius),
     keystonesX: int(s.keystonesX, L.keystonesX),
     keystonesY: int(s.keystonesY, L.keystonesY),
     keystonesDirection: s.keystonesDirection === "row" || s.keystonesDirection === "column" ? s.keystonesDirection : undefined,
     keystonesGap: int(s.keystonesGap, L.keystonesGap),
     keystonesPadding: int(s.keystonesPadding, L.keystonesPadding),
-    ...sanitizeRing(s),
     backgroundColor: hex(s.backgroundColor),
     textColor: hex(s.textColor),
   });
@@ -422,5 +427,16 @@ export function sanitizeDropsStyle(v: unknown): DropsStyle | undefined {
     dim: int(s.dim, L.dim),
     backgroundColor: hex(s.backgroundColor),
     textColor: hex(s.textColor),
+  });
+}
+
+/** Clamps a submitted keystone look; unknown fields are dropped. */
+export function sanitizeKeystoneLook(v: unknown): KeystoneLook | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const s = v as Record<string, unknown>;
+  return compact<KeystoneLook>({
+    radius: int(s.radius, STYLE_LIMITS.keystoneRadius),
+    shadow: typeof s.shadow === "boolean" ? (s.shadow ? STYLE_LIMITS.shadow.standard : 0) : int(s.shadow, STYLE_LIMITS.shadow),
+    ...sanitizeRing(s),
   });
 }

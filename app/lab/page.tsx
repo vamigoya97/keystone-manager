@@ -12,6 +12,7 @@ import { memberItem } from "@/lib/gallery";
 import { consoleDrops } from "@/lib/drops";
 import LabView from "@/components/lab/LabView";
 import type { MemberKeystone } from "@/components/nfc/member";
+import { resolveLook } from "@/lib/theme";
 
 export const metadata: Metadata = { title: "Lab" };
 export const dynamic = "force-dynamic";
@@ -145,6 +146,7 @@ export default async function LabPage({
     claimedAt: new Date(Date.now() - i * 86_400_000).toISOString(),
     status: "active",
     photos: x.gallery.length,
+    look: resolveLook(x.theme),
   }));
 
   return (

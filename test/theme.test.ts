@@ -1,24 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimStyle, sanitizeTheme } from "../lib/theme";
+import { claimStyle, resolveLook, sanitizeTheme } from "../lib/theme";
 
 test("keystones without claim styling keep the standard claim screen", () => {
   const s = claimStyle(undefined);
   assert.equal(s.opacity, 100);
   assert.equal(s.saturation, 100);
   assert.equal(s.dim, 0);
-  assert.deepEqual(s.artwork, { size: 50, position: "center", x: 0, y: 0, radius: 0, shadow: 0 });
+  assert.deepEqual(s.artwork, { size: 50, position: "center", x: 0, y: 0 });
 });
 
-test("older true/false artwork shadows read as strengths", () => {
-  assert.equal(claimStyle({ artwork: { shadow: true } }).artwork.shadow, 50);
-  assert.equal(claimStyle({ artwork: { shadow: false } }).artwork.shadow, 0);
-  assert.equal(sanitizeTheme({ claim: { artwork: { shadow: true } } }).claim?.artwork?.shadow, 50);
+test("corners, shadow and dial saved on the claim screen before carry over to the shared look", () => {
+  assert.equal(resolveLook({ claim: { artwork: { shadow: true } } }).shadow, 50);
+  assert.equal(resolveLook({ claim: { artwork: { shadow: false, radius: 4 } } }).radius, 4);
+  assert.equal(resolveLook({ claim: { dial: { ringGap: 3 } }, look: { ringGap: 5 } }).ringGap, 5);
+  // On save they move into theme.look and leave the claim screen.
+  const t = sanitizeTheme({ claim: { artwork: { shadow: true, radius: 6, size: 60 }, dial: { ringStyle: "line" } } });
+  assert.deepEqual(t.look, { radius: 6, shadow: 50, ringStyle: "line" });
+  assert.deepEqual(t.claim, { artwork: { size: 60 } });
 });
 
 test("claim styling is clamped: opacity, saturation, shadow, border", () => {
   const c = sanitizeTheme({ claim: { opacity: 150, saturation: -3, artwork: { shadow: 70.4, borderWidth: 30, borderColor: "blue", size: 10, x: -90, y: 12 } } }).claim;
-  assert.deepEqual(c, { opacity: 100, saturation: 0, artwork: { size: 25, x: -40, y: 12, shadow: 70 } });
+  assert.deepEqual(c, { opacity: 100, saturation: 0, artwork: { size: 25, x: -40, y: 12 } });
 });
 
 test("claim screen darkening goes from none up to black", () => {
@@ -48,10 +52,8 @@ test("claim wording is fixed: saved wording is dropped and ignored, alert colors
   assert.equal(resolveTheme(old).claim.vault, "Forging…");
 });
 
-test("Claim dial: hug + light halo at 80% unless the operator changed it; saved values are clamped", async () => {
-  const { claimStyle, sanitizeTheme } = await import("../lib/theme");
-  assert.deepEqual(claimStyle({}).dial, { ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 80, ringWidth: 1, ringGap: 0 });
-  assert.equal(claimStyle({ dial: { ringStyle: "keyline", ringGap: 3 } }).dial.ringGap, 3);
-  assert.deepEqual(sanitizeTheme({ claim: { dial: { ringStyle: "shadow", ringWidth: 9, ringColor: "#abcdef", nope: 1 } } }).claim, { dial: { ringStyle: "shadow", ringWidth: 4, ringColor: "#ABCDEF" } });
-  assert.equal(sanitizeTheme({ claim: { dial: { ringStyle: "sparkle" } } }).claim, undefined);
+test("Keystone look: the standard unless changed; saved values are clamped", () => {
+  assert.deepEqual(resolveLook(undefined), { radius: 10, shadow: 50, ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 45, ringWidth: 1, ringGap: 0 });
+  assert.deepEqual(sanitizeTheme({ look: { ringStyle: "shadow", ringWidth: 9, ringColor: "#abcdef", nope: 1 } }).look, { ringStyle: "shadow", ringWidth: 4, ringColor: "#ABCDEF" });
+  assert.equal(sanitizeTheme({ look: { ringStyle: "sparkle" } }).look, undefined);
 });

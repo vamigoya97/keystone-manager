@@ -1,8 +1,33 @@
 import type { ArtworkPosition, ClaimStyle, Keystone, KeystoneTheme, ThemeMedia, VaultLook } from "./keystones";
-import { RING_STANDARD, ringFields, sanitizeDropsStyle, sanitizeRing, type RingFields } from "./appearance";
+import { keystoneLook, sanitizeDropsStyle, sanitizeKeystoneLook, type KeystoneLook } from "./appearance";
 
-/** The claim screen's standard dial: the hug + light halo line, brighter than on My Keystones because it carries the steps. */
-export const CLAIM_RING_STANDARD: RingFields = { ...RING_STANDARD, ringOpacity: 80 };
+/**
+ * The keystone's look on every page (claim screen, My Keystones): its own
+ * `theme.look`, over corners, shadow and dial saved on the claim screen
+ * before the look was shared, over the standard.
+ */
+export function resolveLook(theme?: KeystoneTheme) {
+  return keystoneLook({ ...legacyLook(theme?.claim), ...theme?.look });
+}
+
+/** Corners, shadow and dial saved on the claim screen before they were shared by every page. */
+export function legacyLook(c?: ClaimStyle): KeystoneLook {
+  const a = c?.artwork;
+  return {
+    ...(typeof a?.radius === "number" ? { radius: a.radius } : {}),
+    ...(a?.shadow !== undefined ? { shadow: typeof a.shadow === "number" ? a.shadow : a.shadow ? 50 : 0 } : {}),
+    ...c?.dial,
+  };
+}
+
+/** The claim styling without the fields that moved to the shared look. */
+export function withoutLegacyLook(c?: ClaimStyle): ClaimStyle | undefined {
+  if (!c) return c;
+  const { dial: _d, ...rest } = c;
+  if (!rest.artwork) return rest;
+  const { radius: _r, shadow: _s, ...artwork } = rest.artwork;
+  return { ...rest, artwork };
+}
 
 /**
  * Resolving and validating operator customization. Client-safe: the
@@ -20,8 +45,6 @@ export const MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"
 /** Ranges for the claim screen's styling (Customize tab sliders; the server clamps to these). */
 export const CLAIM_LIMITS = {
   size: { min: 25, max: 100 },
-  radius: { min: 0, max: 48 },
-  shadow: { min: 0, max: 100 },
   opacity: { min: 0, max: 100 },
   saturation: { min: 0, max: 200 },
   textSize: { min: 12, max: 20 },
@@ -56,12 +79,8 @@ export function claimStyle(c: ClaimStyle = {}) {
       position: a.position ?? ("center" as ArtworkPosition),
       x: a.x ?? 0,
       y: a.y ?? 0,
-      radius: a.radius ?? 0,
-      // None by default: the claim screen has always shown the artwork flat. Older true/false saves read as 50/0.
-      shadow: typeof a.shadow === "number" ? a.shadow : a.shadow ? 50 : 0,
     },
     text: { size: c.text?.size ?? 14, color: c.text?.color, align: c.text?.align ?? "center" },
-    dial: ringFields(c.dial, CLAIM_RING_STANDARD),
     alerts: { color: c.alerts?.color, background: c.alerts?.background },
   };
 }
@@ -130,11 +149,8 @@ function claim(v: unknown): ClaimStyle | undefined {
       position: oneOf(c.artwork?.position, ["top", "center", "bottom"] as const),
       x: num(c.artwork?.x, L.x),
       y: num(c.artwork?.y, L.y),
-      radius: num(c.artwork?.radius, L.radius),
-      shadow: typeof c.artwork?.shadow === "boolean" ? (c.artwork.shadow ? 50 : 0) : num(c.artwork?.shadow, L.shadow),
     }),
     text: compact({ size: num(c.text?.size, L.textSize), color: hex(c.text?.color), align: oneOf(c.text?.align, ["left", "center"] as const) }),
-    dial: c.dial && typeof c.dial === "object" ? compact(sanitizeRing(c.dial)) : undefined,
     // Colors only: the wording is fixed, and any saved before is dropped on the next save.
     alerts: compact({
       color: hex(c.alerts?.color),
@@ -164,6 +180,8 @@ export function sanitizeTheme(input: unknown): KeystoneTheme {
   const out: KeystoneTheme = {
     background: slot("media", sanitizeMedia(t.background?.media)),
     gallery: slot("banner", sanitizeMedia(t.gallery?.banner)),
+    // Corners, shadow and dial saved on the claim screen before are moved into the shared look.
+    look: sanitizeKeystoneLook({ ...legacyLook(t.claim && typeof t.claim === "object" ? t.claim : undefined), ...(t.look && typeof t.look === "object" ? t.look : {}) }),
     claim: claim(t.claim),
     drops: dropsTheme(t.drops),
   };

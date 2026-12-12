@@ -11,7 +11,7 @@
  */
 
 import type { NetworkId } from "./networks";
-import type { DropsStyle, KeystonesStyle, MenuStyle, RingFields } from "./appearance";
+import type { DropsStyle, KeystoneLook, KeystonesStyle, MenuStyle, RingFields } from "./appearance";
 
 // ── Operators ───────────────────────────────────────────────────
 
@@ -292,7 +292,9 @@ export interface KeystoneTheme {
   background?: { media?: ThemeMedia };
   /** Gallery: wide banner above the photos (set in the Drops tab). */
   gallery?: { banner?: ThemeMedia };
-  /** Claim screen styling. Every field is optional; lib/theme.ts has the defaults and limits. */
+  /** How the keystone looks on every page it appears (corners, shadow, dial); lib/appearance keystoneLook has the standard. */
+  look?: KeystoneLook;
+  /** Claim screen: its background and layout. Every field is optional; lib/theme.ts has the defaults and limits. */
   claim?: ClaimStyle;
   /** The member Drops window: its own background (else the keystone's) and card styling (lib/appearance). */
   drops?: { background?: ThemeMedia; style?: DropsStyle };
@@ -317,12 +319,12 @@ export interface ClaimStyle {
     x?: number;
     /** Shift from its standard spot, % of the screen height (negative is up). */
     y?: number;
-    /** Corner radius, 0–48 px. */
+    /** @deprecated Older saves: now `theme.look.radius` (moved there on the next save). */
     radius?: number;
-    /** Shadow strength 0–100 (true/false from older saves read as 50/0). */
+    /** @deprecated Older saves: now `theme.look.shadow`. */
     shadow?: number | boolean;
   };
-  /** The dial around the artwork (lib/appearance RingFields); missing fields use CLAIM_RING_STANDARD. */
+  /** @deprecated Older saves: now `theme.look`'s dial fields. */
   dial?: Partial<RingFields>;
   /** The description under the artwork. */
   text?: { size?: number; color?: string; align?: "left" | "center" };

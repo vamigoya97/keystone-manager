@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import type { ClaimStyle, Keystone, KeystoneTheme, ThemeMedia } from "@/lib/keystones";
-import { CLAIM_LIMITS, CLAIM_RING_STANDARD, MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS, claimStyle, sanitizeTheme } from "@/lib/theme";
+import { CLAIM_LIMITS, MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS, claimStyle, legacyLook, resolveLook, sanitizeTheme, withoutLegacyLook } from "@/lib/theme";
 import { PlateClaim, PlateDrops, type ClaimAccess, type MintPhase, type PlateKeystone } from "@/components/nfc/plate";
-import { RING_STANDARD, STYLE_LIMITS, dropsStyle, type DropsStyle } from "@/lib/appearance";
+import { RING_STANDARD, STYLE_LIMITS, dropsStyle, type DropsStyle, type KeystoneLook } from "@/lib/appearance";
 import { dialGroup } from "./dialGroup";
 import { consoleDrops } from "@/lib/drops";
 import type { MemberDrop } from "@/lib/keystones";
@@ -19,14 +19,14 @@ import { Button, useAdminApi } from "./ui";
 const READY_STATE = { status: "signed-out" as AccessStatus, access: "chip" as ClaimAccess, phase: "idle" as MintPhase };
 
 /** What this tab owns; the vault banner is set in the Drops tab. */
-const own = (t: KeystoneTheme) => JSON.stringify(sanitizeTheme({ background: t.background, claim: t.claim, drops: t.drops }));
+const own = (t: KeystoneTheme) => JSON.stringify(sanitizeTheme({ background: t.background, look: t.look, claim: t.claim, drops: t.drops }));
 
 /**
  * The keystone's member screens, as phone cards side by side: Look and Feel
- * (the claim screen) and Drops Window. Both offer the same controls as the
- * operator's screens: the element's size and frame, its layout, the
- * background's media, color and how it shows, and the text color. One Save
- * covers them all.
+ * (the claim screen) and Drops Window. The keystone's look (corners, shadow,
+ * dial) and the drop cards' look are the same on every page they appear, so
+ * they're marked "every page"; each screen sets only its own layout,
+ * background and text color. One Save covers them all.
  */
 export default function CustomizeTab({
   detail,
@@ -58,6 +58,13 @@ export default function CustomizeTab({
   const dropsLook = theme.drops?.style;
   const cards = dropsStyle(dropsLook);
   const setCards = (patch: Partial<DropsStyle>) => setDrops({ style: { ...dropsLook, ...patch } });
+
+  // The keystone's look on every page. Corners, shadow and dial saved on the claim screen before are folded in on the first change.
+  const look = resolveLook(theme);
+  function setLook(patch: Partial<KeystoneLook> | null) {
+    setSaved(false);
+    setTheme((t) => ({ ...t, look: patch ? { ...legacyLook(t.claim), ...t.look, ...patch } : undefined, claim: withoutLegacyLook(t.claim) }));
+  }
 
   function setBackground(m: ThemeMedia | undefined) {
     setSaved(false);
@@ -123,7 +130,7 @@ export default function CustomizeTab({
   );
   const card = { status, statusTone, actions };
   const lookChanged =
-    !!theme.claim?.backgroundColor || theme.claim?.dim !== undefined || theme.claim?.opacity !== undefined || theme.claim?.saturation !== undefined || !!theme.claim?.text?.color || !!theme.claim?.artwork || !!theme.claim?.dial;
+    !!theme.look || !!theme.claim?.backgroundColor || theme.claim?.dim !== undefined || theme.claim?.opacity !== undefined || theme.claim?.saturation !== undefined || !!theme.claim?.text?.color || !!theme.claim?.artwork || !!theme.claim?.dial;
 
   return (
     // Side by side at one shared height; scrolls sideways when the window is narrower than both.
@@ -144,23 +151,23 @@ export default function CustomizeTab({
           <StyleControls
             onReset={
               lookChanged
-                ? () => patchClaim((c) => ({ ...c, backgroundColor: undefined, dim: undefined, opacity: undefined, saturation: undefined, artwork: undefined, dial: undefined, text: c.text && { ...c.text, color: undefined } }))
+                ? () => { setLook(null); patchClaim((c) => ({ ...c, backgroundColor: undefined, dim: undefined, opacity: undefined, saturation: undefined, artwork: undefined, dial: undefined, text: c.text && { ...c.text, color: undefined } })); }
                 : undefined
             }
             groups={[
+              // The keystone's look: the same on the claim screen and My Keystones.
               {
-                title: "Keystone",
+                title: "Keystone · every page",
                 fields: [
-                  { label: "Size", value: style.artwork.size, unit: "%", ...L.size, standard: 50, onChange: (v) => setClaim("artwork", { size: v }) },
-                  { label: "Shadow", value: style.artwork.shadow, unit: "%", ...L.shadow, standard: 0, onChange: (v) => setClaim("artwork", { shadow: v }) },
-                  { label: "Corner radius", value: style.artwork.radius, unit: "px", ...L.radius, standard: 0, onChange: (v) => setClaim("artwork", { radius: v }) },
+                  { label: "Shadow", value: look.shadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setLook({ shadow: v }) },
+                  { label: "Corner radius", value: look.radius, unit: "px", ...STYLE_LIMITS.keystoneRadius, onChange: (v) => setLook({ radius: v }) },
                 ],
               },
-              // The ring around the artwork that lights up through the claim.
-              dialGroup(style.dial, theme.claim?.dial, CLAIM_RING_STANDARD, (patch) => setClaim("dial", patch)),
+              { ...dialGroup(look, theme.look ?? legacyLook(theme.claim), RING_STANDARD, setLook), title: "Dial · every page" },
               {
                 title: "Layout",
                 fields: [
+                  { label: "Size", value: style.artwork.size, unit: "%", ...L.size, standard: 50, onChange: (v) => setClaim("artwork", { size: v }) },
                   { label: "X (left ↔ right)", value: style.artwork.x, unit: "%", ...L.x, standard: 0, onChange: (v) => setClaim("artwork", { x: v }) },
                   { label: "Y (up ↕ down)", value: style.artwork.y, unit: "%", ...L.y, standard: 0, onChange: (v) => setClaim("artwork", { y: v }) },
                 ],
@@ -209,9 +216,8 @@ export default function CustomizeTab({
             onReset={dropsLook ? () => setDrops({ style: null }) : undefined}
             groups={[
               {
-                title: "Drop cards",
+                title: "Drop cards · every page",
                 fields: [
-                  { label: "Size", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
                   { label: "Shadow", value: cards.cardShadow, unit: "%", ...STYLE_LIMITS.cardShadow, onChange: (v) => setCards({ cardShadow: v }) },
                   { label: "Corner radius", value: cards.cardRadius, unit: "px", ...STYLE_LIMITS.cardRadius, onChange: (v) => setCards({ cardRadius: v }) },
                   {
@@ -223,10 +229,11 @@ export default function CustomizeTab({
                   },
                 ],
               },
-              dialGroup(cards, dropsLook, RING_STANDARD, setCards),
+              { ...dialGroup(cards, dropsLook, RING_STANDARD, setCards), title: "Dial · every page" },
               {
                 title: "Layout",
                 fields: [
+                  { label: "Size", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
                   {
                     label: "Direction",
                     choice: cards.cardsDirection,

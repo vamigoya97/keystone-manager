@@ -9,8 +9,8 @@ import { isDark } from "@/components/nfc/plate";
 import { Button, useAdminApi } from "./ui";
 import StyleControls, { type StyleGroup } from "./StyleControls";
 import { DropTarget, PhoneCard } from "./PhoneCard";
-import { RING_STANDARD, STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, saturationFilter, type KeystonesStyle, type MenuStyle } from "@/lib/appearance";
-import { dialGroup } from "./dialGroup";
+import { STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, saturationFilter, type KeystonesStyle, type MenuStyle } from "@/lib/appearance";
+import { resolveLook } from "@/lib/theme";
 import { acceptFor, useMediaUpload } from "./MediaPicker";
 
 // The previews are smaller than a phone; these map real sizes onto them.
@@ -66,7 +66,6 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
   const [keystonesLook, setKeystonesLook] = useState<KeystonesStyle | undefined>(operator.appearance?.keystonesStyle);
   const menu = menuStyle(menuLook);
   const tiles = keystonesStyle(keystonesLook);
-  const ringPreview = ringCss(tiles, TILE_PREVIEW);
   const setMenu = (patch: Partial<MenuStyle>) => setMenuLook({ ...menuLook, ...patch });
   const setTiles = (patch: Partial<KeystonesStyle>) => setKeystonesLook({ ...keystonesLook, ...patch });
   // My Keystones ink, as members see it: the operator's text color, else light over a dark page or a strong background.
@@ -150,6 +149,8 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
             Background: same, or MP4/WebM up to {VIDEO_MAX_SECONDS}s
             <br />
             Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB each
+            <br />
+            Each keystone&apos;s corners, shadow and dial are set in its Customize tab, the same on every page.
           </>
         }
         status={status}
@@ -231,18 +232,9 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
             onReset={keystonesLook ? () => setKeystonesLook(undefined) : undefined}
             groups={[
               {
-                title: "Keystones",
-                fields: [
-                  { label: "Size", value: tiles.keystoneSize, unit: "px", ...STYLE_LIMITS.keystoneSize, onChange: (v) => setTiles({ keystoneSize: v }) },
-                  { label: "Shadow", value: tiles.keystoneShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setTiles({ keystoneShadow: v }) },
-                  { label: "Corner radius", value: tiles.keystoneRadius, unit: "px", ...STYLE_LIMITS.keystoneRadius, onChange: (v) => setTiles({ keystoneRadius: v }) },
-                ],
-              },
-              // The quiet line around each aligned keystone; hugging the edge with a light halo by default.
-              dialGroup(tiles, keystonesLook, RING_STANDARD, setTiles),
-              {
                 title: "Layout",
                 fields: [
+                  { label: "Size", value: tiles.keystoneSize, unit: "px", ...STYLE_LIMITS.keystoneSize, onChange: (v) => setTiles({ keystoneSize: v }) },
                   {
                     label: "Direction",
                     choice: tiles.keystonesDirection,
@@ -286,20 +278,19 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
           {keystones.length === 0 ? (
             <p className="mt-16 px-6 text-center text-[12px] opacity-70" style={{ color: tilesInk }}>No keystones yet</p>
           ) : (
-            keystones.slice(0, 3).map((k) => (
-              <div key={k.slug} className="relative shrink-0" style={{ width: tiles.keystoneSize * TILE_PREVIEW }}>
-                <div
-                  className="overflow-hidden"
-                  style={{
-                    borderRadius: tiles.keystoneRadius * TILE_PREVIEW,
-                    boxShadow: keystoneShadow(tiles.keystoneShadow, TILE_PREVIEW),
-                  }}
-                >
-                  <TokenCard keystone={k} />
+            keystones.slice(0, 3).map((k) => {
+              // Each keystone's own look (its Customize tab), as members see it here and on its claim screen.
+              const look = resolveLook(k.theme);
+              const ring = ringCss(look, TILE_PREVIEW);
+              return (
+                <div key={k.slug} className="relative shrink-0" style={{ width: tiles.keystoneSize * TILE_PREVIEW }}>
+                  <div className="overflow-hidden" style={{ borderRadius: look.radius * TILE_PREVIEW, boxShadow: keystoneShadow(look.shadow, TILE_PREVIEW) }}>
+                    <TokenCard keystone={k} />
+                  </div>
+                  {ring && <span className="absolute" style={ring} />}
                 </div>
-                {ringPreview && <span className="absolute" style={ringPreview} />}
-              </div>
-            ))
+              );
+            })
           )}
         </div>
         <span aria-hidden className="pointer-events-none absolute bottom-3 right-3 flex size-8 items-center justify-center" style={{ color: tilesInk }}>

@@ -39,7 +39,7 @@ export const RING_LOOKS = {
 } as const satisfies Record<string, { name: string; note: string; line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string } }>;
 export type RingLook = keyof typeof RING_LOOKS;
 
-type Drawn = { line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string }; hidden?: boolean };
+type Drawn = { line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string }; hidden?: boolean; lit?: string };
 
 /** How to draw the ring: a lab look, else the operator's dial settings, else the live look. */
 function drawn(look: RingLook | undefined, ring: RingFields | undefined): Drawn {
@@ -48,7 +48,9 @@ function drawn(look: RingLook | undefined, ring: RingFields | undefined): Drawn 
   const w = ring.ringWidth;
   return {
     line: w,
+    // At rest the dial looks as it does on every other page; it lights up when the member can act or must wait.
     color: rgba(ring.ringColor, a),
+    lit: rgba(ring.ringColor, Math.min(1, a * 2)),
     // The line's centre: its inner edge sits ringGap off the artwork.
     gap: ring.ringGap + w / 2,
     filter:
@@ -64,8 +66,8 @@ const HOLD_MS = 1000;
 /** Checking (light circling the ring) stays on screen at least this long before Tap to sign in (Victor: longer, 2026-12-12). */
 const MIN_CHECK_MS = 5000;
 const DIM = 0.35;
-/** "Aligning…" (the keystone being minted) stays on screen at least this long once sign-in has closed (Victor: 2 s). */
-const MIN_ALIGN_MS = 2000;
+/** "Aligning…" (the keystone being minted) stays on screen at least this long once sign-in has closed (Victor: 2 s, then longer, 2026-12-12). */
+const MIN_ALIGN_MS = 4000;
 /** How far the artwork shrinks at the end of a hold (Victor: "make the reduction more noticeable"). */
 const HOLD_SCALE = 0.86;
 
@@ -102,7 +104,7 @@ export default function Dial({
   alignMessage?: string;
   /** How the ring is drawn (RING_LOOKS); the live claim screen uses "hugHalo". */
   look?: RingLook;
-  /** The operator's dial settings (Customize → Claim Screen → Dial); used when no lab `look` is given. */
+  /** The keystone's dial (Customize → Keystone → Dial, the same on every page); used when no lab `look` is given. */
   ring?: RingFields;
   /** Accessible name when the artwork is a button (sign in, or enter). */
   label: string;
@@ -224,24 +226,25 @@ export default function Dial({
                 animate={{ opacity: shown === "idle" ? 0.6 : 1 }} transition={{ duration: 0.2 }} />
             )}
             {/* The ring itself. */}
-            <motion.path d={d} fill="none" strokeWidth={L.line} stroke={failed ? "#F0A595" : L.color} initial={false}
-              animate={{ opacity: failed ? 0.85 : shown === "idle" ? DIM : shown === "enter" && hv > 0 ? 0.45 : waiting && !reduced ? 0.6 : 0.95 }}
+            <motion.path d={d} fill="none" strokeWidth={L.line} stroke={failed ? "#F0A595" : shown === "idle" ? L.color : (L.lit ?? L.color)} initial={false}
+              animate={{ opacity: failed ? 0.85 : shown === "idle" ? (L.lit ? 1 : DIM) : shown === "enter" && hv > 0 ? 0.45 : waiting && !reduced ? 0.6 : 0.95 }}
               transition={{ duration: 0.2 }} />
             {/* Waiting: a brighter stretch of light circles the ring. */}
             {waiting && !failed && !reduced && (
-              <motion.path d={d} fill="none" strokeWidth={L.line} stroke={L.color} strokeLinecap="round" pathLength={1} strokeDasharray="0.22 0.78"
+              <motion.path d={d} fill="none" strokeWidth={L.line} stroke={L.lit ?? L.color} strokeLinecap="round" pathLength={1} strokeDasharray="0.22 0.78"
                 initial={{ strokeDashoffset: 0 }} animate={{ strokeDashoffset: -1 }} transition={{ duration: 1.6, ease: "linear", repeat: Infinity }} />
             )}
             {/* Holding: the ring fills clockwise from the top. */}
             {shown === "enter" && hv > 0 && (
-              <path d={d} fill="none" strokeWidth={L.line} stroke={L.color} strokeLinecap="round" pathLength={1} strokeDasharray={`${hv} 1`} />
+              <path d={d} fill="none" strokeWidth={L.line} stroke={L.lit ?? L.color} strokeLinecap="round" pathLength={1} strokeDasharray={`${hv} 1`} />
             )}
           </>
         )}
       </motion.svg>
       {/* Wording only, on the artwork's bottom edge. The role="status" line in PlateClaim announces it. */}
       <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 text-center text-[13px] font-medium leading-snug" style={{ top: size.h + gap + LEN + 4, color: failed ? "#F0A595" : "#FFFFFF" }}>
-        {shown === "forging" && stage !== "forging" && !failed ? alignMessage : message}
+        {/* Nothing before Tap to sign in (Victor, 2026-12-12): the circling light says it's checking. */}
+        {(shown === "idle" || shown === "aligning") && !failed ? null : shown === "forging" && stage !== "forging" && !failed ? alignMessage : message}
       </p>
       {shown === "ready" && (
         <button type="button" onClick={onActivate} aria-label={label}

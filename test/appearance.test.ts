@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, sanitizeKeystonesStyle, sanitizeMenuStyle, saturationFilter } from "../lib/appearance";
+import { borderCss, iconShadow, keystoneLook, keystoneShadow, keystonesStyle, menuStyle, ringCss, sanitizeKeystoneLook, sanitizeKeystonesStyle, sanitizeMenuStyle, saturationFilter } from "../lib/appearance";
 
 test("operators without styling keep the standard look", () => {
   assert.deepEqual(menuStyle(undefined), { iconSize: 232, iconShadow: 50, saturation: 100, opacity: 100, dim: 0, iconBorderWidth: 0, iconBorderColor: "#FFFFFF", iconRadius: 50, iconX: 0, iconY: 0, backgroundColor: "", textColor: "" });
-  assert.deepEqual(keystonesStyle({}), { keystoneSize: 208, keystoneShadow: 50, saturation: 100, opacity: 100, dim: 0, keystoneRadius: 10, keystonesX: 0, keystonesY: 0, keystonesDirection: "column", keystonesGap: 32, keystonesPadding: 16, ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 45, ringWidth: 1, ringGap: 0, backgroundColor: "", textColor: "" });
+  assert.deepEqual(keystonesStyle({}), { keystoneSize: 208, saturation: 100, opacity: 100, dim: 0, keystonesX: 0, keystonesY: 0, keystonesDirection: "column", keystonesGap: 32, keystonesPadding: 16, backgroundColor: "", textColor: "" });
   // A row has its own standard spacing and padding.
   assert.equal(keystonesStyle({ keystonesDirection: "row" }).keystonesGap, 24);
   assert.equal(keystonesStyle({ keystonesDirection: "row" }).keystonesPadding, 24);
@@ -33,8 +33,8 @@ test("submitted styling is clamped to the limits and unknown fields dropped", ()
 
 test("borders and opacity: colors must be #RRGGBB, sizes clamp", () => {
   assert.deepEqual(sanitizeMenuStyle({ iconBorderWidth: 40, iconBorderColor: "#ff00aa", iconRadius: 80, opacity: -1 }), { opacity: 0, iconBorderWidth: 12, iconBorderColor: "#FF00AA", iconRadius: 50 });
-  // The keystone border is gone (the dial is the edge): old saves drop it.
-  assert.deepEqual(sanitizeKeystonesStyle({ keystoneBorderWidth: 4, keystoneBorderColor: "#FF0000", keystoneRadius: 24 }), { keystoneRadius: 24 });
+  // The keystone border is gone (the dial is the edge), and corners, shadow and dial are the keystone's own now: My Keystones drops them.
+  assert.equal(sanitizeKeystonesStyle({ keystoneBorderWidth: 4, keystoneBorderColor: "#FF0000", keystoneRadius: 24, keystoneShadow: 10, ringStyle: "line" }), undefined);
   assert.equal(borderCss(4, "#FF00AA"), "4px solid #FF00AA");
   assert.equal(borderCss(1, "#000000", 0.5), "1px solid #000000");
 });
@@ -46,18 +46,19 @@ test("backgrounds are never darkened unless the operator chooses it", () => {
   assert.deepEqual(sanitizeKeystonesStyle({ dim: 35 }), { dim: 35 });
 });
 
-test("My Keystones dial: a hugging line with a light halo by default; operators can change or remove it", () => {
-  assert.deepEqual(ringCss(keystonesStyle({})), { inset: -1, borderRadius: 11, border: "1px solid rgba(255,255,255,0.45)", boxShadow: "0 0 6px rgba(255,255,255,0.54)" });
-  assert.equal(ringCss(keystonesStyle({ ringStyle: "none" })), null);
-  assert.equal(ringCss(keystonesStyle({ ringOpacity: 0 })), null);
-  assert.equal(ringCss(keystonesStyle({ ringGap: 2 }))!.inset, -3);
-  assert.equal(ringCss(keystonesStyle({ ringStyle: "line" }))!.boxShadow, undefined);
-  assert.match(String(ringCss(keystonesStyle({ ringStyle: "keyline" }))!.boxShadow), /inset 0 0 0 1px rgba\(0,0,0,0.315\)/);
+test("Keystone look: 10 px corners, a soft shadow and the hug + light halo dial by default, on every page", () => {
+  assert.deepEqual(keystoneLook({}), { radius: 10, shadow: 50, ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 45, ringWidth: 1, ringGap: 0 });
+  assert.deepEqual(ringCss(keystoneLook({})), { inset: -1, borderRadius: 11, border: "1px solid rgba(255,255,255,0.45)", boxShadow: "0 0 6px rgba(255,255,255,0.54)" });
+  assert.equal(ringCss(keystoneLook({ ringStyle: "none" })), null);
+  assert.equal(ringCss(keystoneLook({ ringOpacity: 0 })), null);
+  assert.equal(ringCss(keystoneLook({ ringGap: 2 }))!.inset, -3);
+  assert.equal(ringCss(keystoneLook({ ringStyle: "line" }))!.boxShadow, undefined);
+  assert.match(String(ringCss(keystoneLook({ ringStyle: "keyline" }))!.boxShadow), /inset 0 0 0 1px rgba\(0,0,0,0.315\)/);
   assert.deepEqual(
-    sanitizeKeystonesStyle({ ringStyle: "sparkle", ringColor: "#c9a86a", ringOpacity: 140, ringWidth: 0, ringGap: 30 }),
-    { ringColor: "#C9A86A", ringOpacity: 100, ringWidth: 1, ringGap: 12 },
+    sanitizeKeystoneLook({ ringStyle: "sparkle", ringColor: "#c9a86a", ringOpacity: 140, ringWidth: 0, ringGap: 30, radius: 99, shadow: true, nope: 1 }),
+    { radius: 48, shadow: 50, ringColor: "#C9A86A", ringOpacity: 100, ringWidth: 1, ringGap: 12 },
   );
-  assert.equal(sanitizeKeystonesStyle({ ringStyle: "line" })!.ringStyle, "line");
+  assert.equal(sanitizeKeystoneLook({}), undefined);
 });
 
 test("Drop banners: the standard dial on the card itself, kept with the card's shadow; operators can change it", async () => {
