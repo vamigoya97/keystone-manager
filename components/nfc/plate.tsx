@@ -1235,35 +1235,51 @@ function BackArrow({ href, onClick, label }: {
  */
 function HomeTile({ keystone: k, index = 0, frame }: { keystone: MemberKeystone; index?: number; /** Shadow, border and radius (operator setting). */ frame: CSSProperties }) {
   const [ratio, setRatio] = useState<number | null>(null);
+  const radius = typeof frame.borderRadius === "number" ? frame.borderRadius : 0;
   return (
-    <Link
-      href={`/x/${k.slug}/gallery`}
-      title={k.name}
-      aria-label={k.name}
-      onClick={(e) => { e.currentTarget.dataset.tapCueStopped = "true"; }}
-      className="tap-cue relative block overflow-hidden focus-visible:outline-offset-2"
-      style={{
-        ...frame,
-        // Bumps take turns down the column.
-        animationDelay: `${(index % 6) * 0.25}s`,
-        aspectRatio: k.tokenImage ? (ratio ?? 4 / 5) : 1,
-        background: `linear-gradient(135deg, ${k.palette[0]}, ${k.palette[1]})`,
-      }}
-    >
-      {k.tokenImage && (
-        <img
-          src={k.tokenImage}
-          alt=""
-          className="block h-full w-full object-cover"
-          onLoad={(e) => {
-            const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-            if (w && h) setRatio(w / h);
-          }}
-        />
-      )}
-    </Link>
+    // The tap bump moves the tile and its ring together.
+    <div className="tap-cue relative" style={{ animationDelay: `${(index % 6) * 0.25}s` }}>
+      <Link
+        href={`/x/${k.slug}/gallery`}
+        title={k.name}
+        aria-label={k.name}
+        onClick={(e) => { if (e.currentTarget.parentElement) e.currentTarget.parentElement.dataset.tapCueStopped = "true"; }}
+        className="relative block overflow-hidden focus-visible:outline-offset-2"
+        style={{
+          ...frame,
+          aspectRatio: k.tokenImage ? (ratio ?? 4 / 5) : 1,
+          background: `linear-gradient(135deg, ${k.palette[0]}, ${k.palette[1]})`,
+        }}
+      >
+        {k.tokenImage && (
+          <img
+            src={k.tokenImage}
+            alt=""
+            className="block h-full w-full object-cover"
+            onLoad={(e) => {
+              const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+              if (w && h) setRatio(w / h);
+            }}
+          />
+        )}
+      </Link>
+      {/* A slight dial: the claim screen's ring (Dark keyline), quieter, around every aligned keystone. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute"
+        style={{
+          inset: -HOME_RING_GAP,
+          borderRadius: radius + HOME_RING_GAP,
+          border: "1.2px solid rgb(255 255 255 / 0.55)",
+          boxShadow: "0 0 0 1.2px rgb(0 0 0 / 0.22), inset 0 0 0 1.2px rgb(0 0 0 / 0.22)",
+        }}
+      />
+    </div>
   );
 }
+
+/** Space between a My Keystones tile and its ring, px. */
+const HOME_RING_GAP = 5;
 
 /**
  * The member home: claimed keystones at their artwork's own shape, one

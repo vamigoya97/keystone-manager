@@ -13,8 +13,8 @@ type Case = { id: string; title: string; note: string; state: State };
 
 const CASES: Case[] = [
   { id: "no-tap", title: "No tap yet", note: "The ring dim", state: { status: "signed-out", access: null, phase: "idle" } },
-  { id: "checking", title: "Checking item", note: "The ring lit, light circling it (held at least 3.2 s)", state: { status: "signed-out", access: "verifying", phase: "idle" } },
-  { id: "ready", title: "Tap to sign in", note: "The ring lit and breathing; the artwork bounces: tap it", state: { status: "signed-out", access: "chip", phase: "idle" } },
+  { id: "checking", title: "Checking item", note: "The ring lit, light circling it (held at least 5 s)", state: { status: "signed-out", access: "verifying", phase: "idle" } },
+  { id: "ready", title: "Tap to sign in", note: "The ring lit and breathing: tap the artwork", state: { status: "signed-out", access: "chip", phase: "idle" } },
   { id: "signing", title: "Signing in", note: "Light circles the ring while Privy is open", state: { status: "signed-out", access: "chip", phase: "idle", securing: true } },
   { id: "aligning", title: "Aligning", note: "Light circles the ring while the keystone is minted (at least 2 s)", state: { status: "not-holder", access: "chip", phase: "minting" } },
   { id: "enter", title: "Hold to Enter", note: "The ring lit; hold the artwork, the ring fills clockwise", state: { status: "holder", access: null, phase: "idle" } },
@@ -112,7 +112,7 @@ function FlowPhone({ keystone, items, look }: { keystone: PublicKeystone; items:
   const at = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
   useEffect(() => {
     at(900, () => setS((x) => ({ ...x, access: "verifying" })));
-    at(2000, () => setS((x) => ({ ...x, access: "chip" }))); // the dial keeps "checking" up to 3.2 s
+    at(2000, () => setS((x) => ({ ...x, access: "chip" }))); // the dial keeps "checking" up to 5 s
     return () => timers.current.forEach(clearTimeout);
   }, []);
   return (

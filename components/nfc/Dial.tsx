@@ -38,15 +38,13 @@ export const RING_LOOKS = {
 export type RingLook = keyof typeof RING_LOOKS;
 const LEN = GAP; // room the ring takes beyond the artwork, for the wording below
 const HOLD_MS = 1000;
-/** Checking stays on screen at least this long, so it reads as a step (Victor: "increase time of checking item"). */
-const MIN_CHECK_MS = 3200;
+/** Checking (light circling the ring) stays on screen at least this long before Tap to sign in (Victor: longer, 2026-12-12). */
+const MIN_CHECK_MS = 5000;
 const DIM = 0.35;
 /** "Aligning…" (the keystone being minted) stays on screen at least this long once sign-in has closed (Victor: 2 s). */
 const MIN_ALIGN_MS = 2000;
 /** How far the artwork shrinks at the end of a hold (Victor: "make the reduction more noticeable"). */
 const HOLD_SCALE = 0.86;
-/** Height of the artwork's hop while it waits for the tap to sign in, px. */
-const BOUNCE_PX = 6;
 
 /** The Privy sign-in sheet is still on screen. */
 const signInOpen = () => typeof document !== "undefined" && !!document.getElementById("privy-modal-content");
@@ -169,8 +167,6 @@ export default function Dial({
   const waiting = shown === "aligning" || shown === "signing" || shown === "forging";
   const tapNow = shown === "ready" || shown === "enter";
   const breathe = tapNow && !reduced && hv === 0;
-  // Tap to sign in: the artwork hops lightly, inviting the tap.
-  const bounce = shown === "ready" && !failed && !reduced;
 
   return (
     <motion.div
@@ -179,9 +175,7 @@ export default function Dial({
       animate={
         opening && !reduced
           ? { scale: 1.06, opacity: 0.6, y: 0 }
-          : bounce
-            ? { y: [0, -BOUNCE_PX, 0, -BOUNCE_PX * 0.35, 0], transition: { duration: 0.9, times: [0, 0.3, 0.6, 0.8, 1], ease: "easeInOut", repeat: Infinity, repeatDelay: 1.1 } }
-            : { y: 0 }
+          : { y: 0 }
       }
       transition={{ duration: 0.38, ease: [0.4, 0, 0.2, 1] }}
     >
