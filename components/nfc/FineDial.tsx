@@ -12,10 +12,10 @@ import type { OrbStage } from "./KeystoneOrb";
  * sits on the artwork's bottom edge. PlateClaim shows it with control="dial".
  *
  *   idle     → every tick dim (no tap yet, or the tap failed)
- *   aligning → the first group sweeps while the chip is checked
- *   ready    → first group lit; all ticks breathe: tap the artwork
- *   signing  → the second group sweeps while sign-in is open
- *   forging  → second group lit; the third group sweeps while the keystone is minted
+ *   aligning → the whole ring lit, a brighter wave circling it, while the chip is checked
+ *   ready    → the whole ring lit and breathing: tap the artwork
+ *   signing  → the whole ring lit, the wave circling, while sign-in is open
+ *   forging  → the whole ring lit, the wave circling, while the keystone is minted
  *   enter    → every tick lit: hold the artwork; ticks light clockwise as you hold
  *
  * Rules (Victor, 2026-12-11): ticks 2 px off the artwork's edge, about 5 px
@@ -213,9 +213,12 @@ export default function FineDial({
           let tr: object = { duration: 0.15 };
           if (failed) o = t.g === failedStep ? 0.85 : t.g < failedStep! ? 0.95 : 0.25;
           else if (shown === "enter") o = hv > 0 ? (t.cw <= hv ? 1 : 0.55) : 0.95;
+          // Tap to sign in: the whole ring is lit (and breathes).
+          else if (shown === "ready") o = 0.95;
+          // Waiting (checking, signing in, aligning): the whole ring is lit, with a brighter wave travelling clockwise around it.
+          else if (running >= 0 && !reduced) { o = [0.7, 1, 0.7]; tr = { duration: 0.9, repeat: Infinity, repeatDelay: 0.3, delay: t.cw * 1.2 }; }
+          else if (running >= 0) o = 0.95;
           else if (lit[t.g]) o = 0.95;
-          else if (t.g === running && !reduced) { o = [DIM, 1, DIM]; tr = { duration: 0.9, repeat: Infinity, delay: t.rank * 0.5 }; }
-          else if (t.g === running) o = 0.6;
           return (
             <motion.line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={failed && t.g === failedStep ? "#F0A595" : "#FFFFFF"} strokeWidth={1.6} strokeLinecap="round"
               initial={false} animate={{ opacity: o }} transition={tr} />
