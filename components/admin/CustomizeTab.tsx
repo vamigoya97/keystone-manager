@@ -154,8 +154,6 @@ export default function CustomizeTab({
                   { label: "Size", value: style.artwork.size, unit: "%", ...L.size, standard: 50, onChange: (v) => setClaim("artwork", { size: v }) },
                   { label: "Shadow", value: style.artwork.shadow, unit: "%", ...L.shadow, standard: 0, onChange: (v) => setClaim("artwork", { shadow: v }) },
                   { label: "Corner radius", value: style.artwork.radius, unit: "px", ...L.radius, standard: 0, onChange: (v) => setClaim("artwork", { radius: v }) },
-                  { label: "Border width", value: style.artwork.borderWidth, unit: "px", ...L.borderWidth, standard: 0, onChange: (v) => setClaim("artwork", { borderWidth: v }) },
-                  { label: "Border color", color: theme.claim?.artwork?.borderColor, standard: "#FFFFFF", onColor: (v) => setClaim("artwork", { borderColor: v }) },
                 ],
               },
               // The ring around the artwork that lights up through the claim.
@@ -216,8 +214,6 @@ export default function CustomizeTab({
                   { label: "Size", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
                   { label: "Shadow", value: cards.cardShadow, unit: "%", ...STYLE_LIMITS.cardShadow, onChange: (v) => setCards({ cardShadow: v }) },
                   { label: "Corner radius", value: cards.cardRadius, unit: "px", ...STYLE_LIMITS.cardRadius, onChange: (v) => setCards({ cardRadius: v }) },
-                  { label: "Border width", value: cards.cardBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setCards({ cardBorderWidth: v }) },
-                  { label: "Border color", color: dropsLook?.cardBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setCards({ cardBorderColor: c }) },
                   {
                     label: "Shape",
                     choice: cards.cardShape,

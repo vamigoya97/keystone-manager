@@ -4,7 +4,7 @@ import { borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringC
 
 test("operators without styling keep the standard look", () => {
   assert.deepEqual(menuStyle(undefined), { iconSize: 232, iconShadow: 50, saturation: 100, opacity: 100, dim: 0, iconBorderWidth: 0, iconBorderColor: "#FFFFFF", iconRadius: 50, iconX: 0, iconY: 0, backgroundColor: "", textColor: "" });
-  assert.deepEqual(keystonesStyle({}), { keystoneSize: 208, keystoneShadow: 50, saturation: 100, opacity: 100, dim: 0, keystoneBorderWidth: 0, keystoneBorderColor: "#FFFFFF", keystoneRadius: 10, keystonesX: 0, keystonesY: 0, keystonesDirection: "column", keystonesGap: 32, keystonesPadding: 16, ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 45, ringWidth: 1, ringGap: 0, backgroundColor: "", textColor: "" });
+  assert.deepEqual(keystonesStyle({}), { keystoneSize: 208, keystoneShadow: 50, saturation: 100, opacity: 100, dim: 0, keystoneRadius: 10, keystonesX: 0, keystonesY: 0, keystonesDirection: "column", keystonesGap: 32, keystonesPadding: 16, ringStyle: "glow", ringColor: "#FFFFFF", ringOpacity: 45, ringWidth: 1, ringGap: 0, backgroundColor: "", textColor: "" });
   // A row has its own standard spacing and padding.
   assert.equal(keystonesStyle({ keystonesDirection: "row" }).keystonesGap, 24);
   assert.equal(keystonesStyle({ keystonesDirection: "row" }).keystonesPadding, 24);
@@ -33,7 +33,8 @@ test("submitted styling is clamped to the limits and unknown fields dropped", ()
 
 test("borders and opacity: colors must be #RRGGBB, sizes clamp", () => {
   assert.deepEqual(sanitizeMenuStyle({ iconBorderWidth: 40, iconBorderColor: "#ff00aa", iconRadius: 80, opacity: -1 }), { opacity: 0, iconBorderWidth: 12, iconBorderColor: "#FF00AA", iconRadius: 50 });
-  assert.deepEqual(sanitizeKeystonesStyle({ keystoneBorderColor: "red;background:url(x)", keystoneRadius: 24 }), { keystoneRadius: 24 });
+  // The keystone border is gone (the dial is the edge): old saves drop it.
+  assert.deepEqual(sanitizeKeystonesStyle({ keystoneBorderWidth: 4, keystoneBorderColor: "#FF0000", keystoneRadius: 24 }), { keystoneRadius: 24 });
   assert.equal(borderCss(4, "#FF00AA"), "4px solid #FF00AA");
   assert.equal(borderCss(1, "#000000", 0.5), "1px solid #000000");
 });

@@ -84,10 +84,6 @@ export interface KeystonesStyle {
   opacity?: number;
   /** How much the background is darkened, % (0 none, the standard; 100 black). */
   dim?: number;
-  /** Keystone border thickness in px; 0 is none. */
-  keystoneBorderWidth?: number;
-  /** Keystone border color, #RRGGBB. */
-  keystoneBorderColor?: string;
   /** Keystone corner radius in px. */
   keystoneRadius?: number;
   /** Keystones shift from their standard spot, % of the screen width (negative is left). */
@@ -133,10 +129,6 @@ export interface DropsStyle {
   cardShadow?: number;
   /** Card corner radius in px. */
   cardRadius?: number;
-  /** Card border thickness in px; 0 is none. */
-  cardBorderWidth?: number;
-  /** Card border color, #RRGGBB. */
-  cardBorderColor?: string;
   /** The dial around each card (RingStyle); the rest as on My Keystones. */
   ringStyle?: RingStyle;
   ringColor?: string;
@@ -223,8 +215,6 @@ export function keystonesStyle(s?: KeystonesStyle): Required<KeystonesStyle> {
     saturation: s?.saturation ?? L.saturation.standard,
     opacity: s?.opacity ?? L.opacity.standard,
     dim: s?.dim ?? L.dim.standard,
-    keystoneBorderWidth: s?.keystoneBorderWidth ?? L.borderWidth.standard,
-    keystoneBorderColor: s?.keystoneBorderColor ?? L.borderColor.standard,
     keystoneRadius: s?.keystoneRadius ?? L.keystoneRadius.standard,
     keystonesX: s?.keystonesX ?? L.keystonesX.standard,
     keystonesY: s?.keystonesY ?? L.keystonesY.standard,
@@ -246,8 +236,6 @@ export function dropsStyle(s?: DropsStyle): Required<DropsStyle> {
     cardPadding: s?.cardPadding ?? L.cardPadding.standard,
     cardShadow: s?.cardShadow ?? L.cardShadow.standard,
     cardRadius: s?.cardRadius ?? L.cardRadius.standard,
-    cardBorderWidth: s?.cardBorderWidth ?? L.borderWidth.standard,
-    cardBorderColor: s?.cardBorderColor ?? L.borderColor.standard,
     ...ringFields(s),
     cardsDirection: s?.cardsDirection ?? L.keystonesDirection.standard,
     cardsX: s?.cardsX ?? L.cardsX.standard,
@@ -401,8 +389,6 @@ export function sanitizeKeystonesStyle(v: unknown): KeystonesStyle | undefined {
     saturation: int(s.saturation, L.saturation),
     opacity: int(s.opacity, L.opacity),
     dim: int(s.dim, L.dim),
-    keystoneBorderWidth: int(s.keystoneBorderWidth, L.borderWidth),
-    keystoneBorderColor: hex(s.keystoneBorderColor),
     keystoneRadius: int(s.keystoneRadius, L.keystoneRadius),
     keystonesX: int(s.keystonesX, L.keystonesX),
     keystonesY: int(s.keystonesY, L.keystonesY),
@@ -427,8 +413,6 @@ export function sanitizeDropsStyle(v: unknown): DropsStyle | undefined {
     cardPadding: int(s.cardPadding, L.cardPadding),
     cardShadow: int(s.cardShadow, L.cardShadow),
     cardRadius: int(s.cardRadius, L.cardRadius),
-    cardBorderWidth: int(s.cardBorderWidth, L.borderWidth),
-    cardBorderColor: hex(s.cardBorderColor),
     ...sanitizeRing(s),
     cardsDirection: s.cardsDirection === "row" || s.cardsDirection === "column" ? s.cardsDirection : undefined,
     cardsX: int(s.cardsX, L.cardsX),

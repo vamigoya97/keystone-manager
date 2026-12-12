@@ -236,8 +236,6 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
                   { label: "Size", value: tiles.keystoneSize, unit: "px", ...STYLE_LIMITS.keystoneSize, onChange: (v) => setTiles({ keystoneSize: v }) },
                   { label: "Shadow", value: tiles.keystoneShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setTiles({ keystoneShadow: v }) },
                   { label: "Corner radius", value: tiles.keystoneRadius, unit: "px", ...STYLE_LIMITS.keystoneRadius, onChange: (v) => setTiles({ keystoneRadius: v }) },
-                  { label: "Border width", value: tiles.keystoneBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setTiles({ keystoneBorderWidth: v }) },
-                  { label: "Border color", color: keystonesLook?.keystoneBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setTiles({ keystoneBorderColor: c }) },
                 ],
               },
               // The quiet line around each aligned keystone; hugging the edge with a light halo by default.
@@ -294,7 +292,6 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
                   className="overflow-hidden"
                   style={{
                     borderRadius: tiles.keystoneRadius * TILE_PREVIEW,
-                    border: borderCss(tiles.keystoneBorderWidth, tiles.keystoneBorderColor, TILE_PREVIEW),
                     boxShadow: keystoneShadow(tiles.keystoneShadow, TILE_PREVIEW),
                   }}
                 >

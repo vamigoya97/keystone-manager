@@ -19,7 +19,7 @@ import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
 import AudioCard, { AudioNote } from "./AudioCard";
-import { borderCss, dropAspect, dropsStyle, keystoneShadow, keystonesStyle, ringCss, ringOutline, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
+import { dropAspect, dropsStyle, keystoneShadow, keystonesStyle, ringCss, ringOutline, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
 import { MediaView } from "./themed";
 
 /**
@@ -273,7 +273,6 @@ export function PlateClaim({
     // Layout → X/Y: % of the screen (of the preview's frame when contained).
     translate: shiftCss(art.x, art.y, contained ? "1cqw" : "1vw", contained ? "1cqh" : "1dvh"),
     borderRadius: art.radius || undefined,
-    border: borderCss(art.borderWidth, art.borderColor),
     boxShadow: art.shadow ? keystoneShadow(art.shadow) : undefined,
   };
   // Once Privy reports success the screen moves on at once: no lingering "Signing in…" while access is checked.
@@ -910,7 +909,6 @@ export function PlateDrops({
   const card: CSSProperties = {
     aspectRatio: dropAspect(look.cardShape),
     borderRadius: look.cardRadius,
-    border: borderCss(look.cardBorderWidth, look.cardBorderColor),
     // The dial (Customize → Drops Window → Dial), drawn on the card so it moves with it.
     ...ringOutline(look, keystoneShadow(look.cardShadow)),
   };
@@ -1301,7 +1299,6 @@ export function PlateHome({
   const shift = shiftCss(style.keystonesX, style.keystonesY, contained ? "1cqw" : "1vw", contained ? "1cqh" : "1dvh");
   const frame: CSSProperties = {
     boxShadow: keystoneShadow(style.keystoneShadow),
-    border: borderCss(style.keystoneBorderWidth, style.keystoneBorderColor),
     borderRadius: style.keystoneRadius,
   };
   const ring = ringCss(style);

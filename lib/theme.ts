@@ -21,7 +21,6 @@ export const MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"
 export const CLAIM_LIMITS = {
   size: { min: 25, max: 100 },
   radius: { min: 0, max: 48 },
-  borderWidth: { min: 0, max: 12 },
   shadow: { min: 0, max: 100 },
   opacity: { min: 0, max: 100 },
   saturation: { min: 0, max: 200 },
@@ -58,8 +57,6 @@ export function claimStyle(c: ClaimStyle = {}) {
       x: a.x ?? 0,
       y: a.y ?? 0,
       radius: a.radius ?? 0,
-      borderWidth: a.borderWidth ?? 0,
-      borderColor: a.borderColor ?? "#FFFFFF",
       // None by default: the claim screen has always shown the artwork flat. Older true/false saves read as 50/0.
       shadow: typeof a.shadow === "number" ? a.shadow : a.shadow ? 50 : 0,
     },
@@ -134,8 +131,6 @@ function claim(v: unknown): ClaimStyle | undefined {
       x: num(c.artwork?.x, L.x),
       y: num(c.artwork?.y, L.y),
       radius: num(c.artwork?.radius, L.radius),
-      borderWidth: num(c.artwork?.borderWidth, L.borderWidth),
-      borderColor: hex(c.artwork?.borderColor),
       shadow: typeof c.artwork?.shadow === "boolean" ? (c.artwork.shadow ? 50 : 0) : num(c.artwork?.shadow, L.shadow),
     }),
     text: compact({ size: num(c.text?.size, L.textSize), color: hex(c.text?.color), align: oneOf(c.text?.align, ["left", "center"] as const) }),

@@ -319,9 +319,6 @@ export interface ClaimStyle {
     y?: number;
     /** Corner radius, 0–48 px. */
     radius?: number;
-    /** Border, 0–12 px, in #RRGGBB. */
-    borderWidth?: number;
-    borderColor?: string;
     /** Shadow strength 0–100 (true/false from older saves read as 50/0). */
     shadow?: number | boolean;
   };
