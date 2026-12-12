@@ -154,7 +154,7 @@ export default async function LabPage({
         items={items}
         held={held}
         motion={motion === "1"}
-        arch={control !== "orb"}
+        control={control === "arch" || control === "orb" ? control : "dial"}
         // Every committed vault, as a member they all went to would see them (newest first, the original set last).
         drops={consoleDrops(current)
           .filter((d) => d.status !== "draft")

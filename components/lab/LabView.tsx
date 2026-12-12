@@ -9,6 +9,8 @@ import ArrangeGrid, { step, toggleWide } from "@/components/admin/ArrangeGrid";
 import { canBeWide } from "@/lib/gallery";
 import type { MemberKeystone } from "@/components/nfc/member";
 import { PlateClaim, PlateDrops, PlateHome, PlateVault, PlateViewer, type ClaimAccess, type MintPhase } from "@/components/nfc/plate";
+import { ArchTuningContext } from "@/components/nfc/archTuning";
+import ArchTuner, { useLabArchTuning } from "./ArchTuner";
 
 type ClaimCase = {
   id: string;
@@ -37,13 +39,16 @@ const CLAIM_CASES: ClaimCase[] = [
  * (components/nfc/plate.tsx) with sample state. Change a component and every
  * phone updates.
  */
+/** The claim controls the lab can show; the dial is live. */
+export type LabControl = "dial" | "arch" | "orb";
+
 export default function LabView({
   keystone,
   options,
   items,
   held,
   motion,
-  arch = true,
+  control = "dial",
   drops = [],
 }: {
   keystone: PublicKeystone;
@@ -54,13 +59,18 @@ export default function LabView({
   held: MemberKeystone[];
   /** Show the claim motion set (film grain and artwork press). */
   motion: boolean;
-  /** The claim control: the Frost arch (live, components/nfc/ArchClaim.tsx), or the earlier orb to compare. */
-  arch?: boolean;
+  /** The claim control: the Fine dial (live, components/nfc/FineDial.tsx), or the Frost arch and the earlier orb to compare. */
+  control?: LabControl;
 }) {
   const router = useRouter();
-  const go = (slug: string, m: boolean, a = arch) => router.push(`/lab?k=${encodeURIComponent(slug)}${m ? "&motion=1" : ""}${a ? "" : "&control=orb"}`);
+  const go = (slug: string, m: boolean, c: LabControl = control) => router.push(`/lab?k=${encodeURIComponent(slug)}${m ? "&motion=1" : ""}${c === "dial" ? "" : `&control=${c}`}`);
+  // Arch tuning: every phone uses these numbers; Replay remounts the claim phones.
+  const [tuning, setTuning] = useLabArchTuning();
+  const [replay, setReplay] = useState(0);
 
   return (
+    <ArchTuningContext.Provider value={tuning}>
+    {control === "arch" && <ArchTuner tuning={tuning} onChange={setTuning} onReplay={() => setReplay((r) => r + 1)} />}
     <main className="min-h-screen bg-surface px-6 py-8 sm:px-10">
       <header className="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -87,14 +97,14 @@ export default function LabView({
           ))}
         </div>
         <div role="group" aria-label="Claim control" className="flex rounded-xl border border-border-default bg-surface-raised p-1 text-[13px]">
-          {[true, false].map((a) => (
+          {(["dial", "arch", "orb"] as const).map((a) => (
             <button
-              key={String(a)}
-              aria-pressed={arch === a}
+              key={a}
+              aria-pressed={control === a}
               onClick={() => go(keystone.slug, motion, a)}
-              className={`rounded-lg px-3 py-1.5 ${arch === a ? "bg-surface-elevated text-text-primary" : "text-text-secondary hover:text-text-primary"}`}
+              className={`rounded-lg px-3 py-1.5 ${control === a ? "bg-surface-elevated text-text-primary" : "text-text-secondary hover:text-text-primary"}`}
             >
-              {a ? "Arch · Frost" : "Orb (old)"}
+              {a === "dial" ? "Fine dial" : a === "arch" ? "Arch (old)" : "Orb (old)"}
             </button>
           ))}
         </div>
@@ -117,7 +127,7 @@ export default function LabView({
 
       <Section title="Secure (claim)" href={`/x/${keystone.slug}`}>
         {CLAIM_CASES.map((c) => (
-          <ClaimPhone key={`${keystone.slug}-${c.id}-${motion}-${arch}`} keystone={keystone} c={c} items={items} motion={motion} arch={arch} />
+          <ClaimPhone key={`${keystone.slug}-${c.id}-${motion}-${control}-${replay}`} keystone={keystone} c={c} items={items} motion={motion} control={control} />
         ))}
       </Section>
 
@@ -143,6 +153,7 @@ export default function LabView({
         </Phone>
       </Section>
     </main>
+    </ArchTuningContext.Provider>
   );
 }
 
@@ -175,7 +186,7 @@ function Phone({ title, note, children }: { title: string; note: string; childre
 }
 
 /** One claim state. Tapping the orb plays the flow: log in (when signed out), forging, then slide the orb into the vault. */
-function ClaimPhone({ keystone, c, items, motion, arch = true }: { keystone: PublicKeystone; c: ClaimCase; items: GalleryItem[]; motion: boolean; arch?: boolean }) {
+function ClaimPhone({ keystone, c, items, motion, control = "dial" }: { keystone: PublicKeystone; c: ClaimCase; items: GalleryItem[]; motion: boolean; control?: LabControl }) {
   const [phase, setPhase] = useState<MintPhase>(c.phase);
   const [access, setAccess] = useState(c.access);
   const [status, setStatus] = useState<AccessStatus>(c.status);
@@ -229,7 +240,7 @@ function ClaimPhone({ keystone, c, items, motion, arch = true }: { keystone: Pub
               }}
               contained
               motion={motion}
-              control={arch ? "arch" : "orb"}
+              control={control}
             />
           )}
         </div>

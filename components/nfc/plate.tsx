@@ -14,6 +14,7 @@ import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import KeystoneOrb, { OrbSlider, type OrbStage } from "./KeystoneOrb";
 import ArchClaim from "./ArchClaim";
+import FineDial from "./FineDial";
 import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
@@ -239,7 +240,7 @@ export function PlateClaim({
   onEnter,
   contained = false,
   motion: motionSet = false,
-  control = "arch",
+  control = "dial",
 }: {
   keystone: PlateKeystone;
   status: AccessStatus;
@@ -258,8 +259,8 @@ export function PlateClaim({
    * press when the diamond is tapped.
    */
   motion?: boolean;
-  /** The claim control: the Frost arch (live, components/nfc/ArchClaim.tsx), or the earlier orb (kept for comparison in the lab). */
-  control?: "orb" | "arch";
+  /** The claim control: the Fine dial (live, components/nfc/FineDial.tsx); the Frost arch and the earlier orb stay in the lab to compare. */
+  control?: "orb" | "arch" | "dial";
 }) {
   const [press, setPress] = useState(0);
   const t = resolveTheme(keystone).claim;
@@ -309,6 +310,20 @@ export function PlateClaim({
   else if (status === "holder") archText = "Yours";
   else if (access === null) archText = "Tap item";
 
+  // Fine dial trial: Victor's wording, on the artwork's bottom edge.
+  const dialFailedStep: 0 | 2 | undefined = access === "failed" || status === "revoked" ? 0 : phase === "error" ? 2 : undefined;
+  let dialText: string | undefined;
+  if (access === "verifying") dialText = "Checking item…";
+  else if (loggingIn) dialText = "Signing in…";
+  else if (enterable) dialText = "Hold to Enter";
+  else if (vaulting) dialText = "Aligning…";
+  else if (status === "revoked") dialText = "Access revoked";
+  else if (access === "failed") dialText = "Couldn't verify · Tap the item again";
+  else if (phase === "error") dialText = "Didn't finish · Tap to retry";
+  else if (ready) dialText = "Tap to sign in";
+  else if (status === "holder") dialText = "Yours";
+  else if (access === null) dialText = "Tap the item";
+
   const reducedMotion = useReducedMotion();
   const aligning = access === "verifying" || (access === "chip" && status === "loading" && !vaulting);
   const action = aligning ? undefined : holder ? onEnter : ready ? onClaim : undefined;
@@ -332,12 +347,23 @@ export function PlateClaim({
     action?.();
   }
 
+  const artworkContent = motionSet ? (
+    <MotionArtwork
+      keystone={keystone}
+      developed={access === "chip" || status === "holder" || forging || forged}
+      checking={access === "verifying"}
+      pressKey={press}
+    />
+  ) : (
+    <TokenCard keystone={keystone} />
+  );
+
   return (
     <div className={`flex ${height(contained)} flex-col ${page}`} style={PLATE}>
       {/* The media alone carries the claim; the name, description and attributes wait in the vault. */}
       <Backdrop keystone={keystone} className="flex flex-1 flex-col">
         <h1 className="sr-only">{keystone.name}</h1>
-        <div role="status" className="sr-only">{control === "arch" ? archText : statusText}</div>
+        <div role="status" className="sr-only">{control === "arch" ? archText : control === "dial" ? dialText : statusText}</div>
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center">
           <motion.div
             initial={false}
@@ -345,21 +371,25 @@ export function PlateClaim({
             transition={{ duration: aligned && !reducedMotion ? 0.22 : 0, ease: "easeOut" }}
           >
             {/* Customize → Keystone: width, corners, border and shadow. Standard is full width and flat. */}
-            <div className="mx-auto overflow-hidden" style={artworkFrame}>
-              {motionSet ? (
-                <MotionArtwork
-                  keystone={keystone}
-                  developed={access === "chip" || status === "holder" || forging || forged}
-                  checking={access === "verifying"}
-                  pressKey={press}
-                />
-              ) : (
-                <TokenCard keystone={keystone} />
-              )}
-            </div>
+            {control === "dial" ? (
+              <FineDial
+                stage={orbStage}
+                failedStep={dialFailedStep}
+                message={dialText}
+                label={enterable ? t.enterButton : t.claimButton}
+                radius={art.radius || 0}
+                style={{ width: artworkFrame.width, translate: artworkFrame.translate }}
+                onActivate={action}
+                onEnter={onEnter}
+              >
+                <div className="overflow-hidden" style={{ ...artworkFrame, width: "100%", translate: undefined }}>{artworkContent}</div>
+              </FineDial>
+            ) : (
+              <div className="mx-auto overflow-hidden" style={artworkFrame}>{artworkContent}</div>
+            )}
           </motion.div>
         </div>
-        {control === "arch" ? (
+        {control === "dial" ? null : control === "arch" ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
             <ArchClaim stage={orbStage} failed={archFailed} message={archText} seatingMessage={t.vault} label={enterable ? t.enterButton : t.claimButton} onActivate={action} onEnter={onEnter} />
           </div>

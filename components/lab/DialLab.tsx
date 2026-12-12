@@ -1,0 +1,122 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { GalleryItem, PublicKeystone } from "@/lib/keystones";
+import type { AccessStatus } from "@/lib/useAccess";
+import PhonePreview from "@/components/admin/PhonePreview";
+import { PlateClaim, PlateVault, type ClaimAccess, type MintPhase } from "@/components/nfc/plate";
+
+type State = { status: AccessStatus; access: ClaimAccess; phase: MintPhase; securing?: boolean; error?: string };
+type Case = { id: string; title: string; note: string; state: State };
+
+const CASES: Case[] = [
+  { id: "no-tap", title: "No tap yet", note: "Every tick dim", state: { status: "signed-out", access: null, phase: "idle" } },
+  { id: "checking", title: "Checking item", note: "The first group sweeps (held at least 3.2 s)", state: { status: "signed-out", access: "verifying", phase: "idle" } },
+  { id: "ready", title: "Tap to sign in", note: "First group lit; the ticks breathe: tap the artwork", state: { status: "signed-out", access: "chip", phase: "idle" } },
+  { id: "signing", title: "Signing in", note: "The second group sweeps while Privy is open", state: { status: "signed-out", access: "chip", phase: "idle", securing: true } },
+  { id: "aligning", title: "Aligning", note: "The third group sweeps while the keystone is minted", state: { status: "not-holder", access: "chip", phase: "minting" } },
+  { id: "enter", title: "Hold to Enter", note: "Every tick lit; hold the artwork, ticks light clockwise", state: { status: "holder", access: null, phase: "idle" } },
+  { id: "failed", title: "Not verified", note: "First group red; the line says what to do", state: { status: "signed-out", access: "failed", phase: "idle", error: "This keystone couldn't be aligned." } },
+  { id: "forge-error", title: "Forge failed", note: "Third group red; tap the artwork to retry", state: { status: "not-holder", access: "chip", phase: "error", error: "The network is busy. Try again." } },
+];
+
+/** The Fine dial on the live claim screen, every state side by side, plus one phone that plays the whole flow. */
+export default function DialLab({ keystone, options, items }: { keystone: PublicKeystone; options: { slug: string; name: string }[]; items: GalleryItem[] }) {
+  const router = useRouter();
+  const [run, setRun] = useState(0);
+  return (
+    <main className="min-h-screen bg-surface px-6 py-8 sm:px-10">
+      <header className="mb-10 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[12px] text-text-secondary">Design lab, development only</p>
+          <h1 className="mt-1 text-[28px] font-semibold tracking-tight">Fine dial claim</h1>
+          <p className="mt-1 max-w-xl text-[13px] text-text-secondary">
+            <code className="font-mono text-text-primary">components/nfc/FineDial.tsx</code> on the live claim screen (<code className="font-mono">PlateClaim control=&quot;dial&quot;</code>).
+            The artwork is the button: tap to sign in, hold to enter. <a href="/lab" className="text-accent">Back to the lab</a>
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <button onClick={() => setRun((r) => r + 1)} className="rounded-xl border border-border-default bg-surface-raised px-3 py-2 text-[13px]">Replay all</button>
+          <label className="flex items-center gap-2 text-[12px] text-text-secondary">
+            Keystone
+            <select value={keystone.slug} onChange={(e) => router.push(`/lab/dial?k=${encodeURIComponent(e.target.value)}`)}
+              className="rounded-xl border border-border-default bg-surface-raised px-3 py-2 text-[13px] text-text-primary">
+              {options.map((o) => <option key={o.slug} value={o.slug}>{o.name}</option>)}
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <section className="mb-14">
+        <h2 className="mb-5 border-b border-border-subtle pb-3 text-[15px] font-semibold">Play the flow</h2>
+        <FlowPhone key={`${keystone.slug}-${run}`} keystone={keystone} items={items} />
+      </section>
+
+      <section className="mb-14">
+        <h2 className="mb-5 border-b border-border-subtle pb-3 text-[15px] font-semibold">Every state</h2>
+        <div className="flex flex-wrap gap-8">
+          {CASES.map((c) => (
+            <figure key={`${keystone.slug}-${c.id}-${run}`}>
+              <PhonePreview>
+                <div className="h-full overflow-y-auto">
+                  <PlateClaim keystone={keystone} {...c.state} securing={c.state.securing} error={c.state.error} onClaim={() => {}} onEnter={() => {}} contained control="dial" />
+                </div>
+              </PhonePreview>
+              <figcaption className="mt-3 max-w-[312px]">
+                <span className="block text-[13px] font-medium">{c.title}</span>
+                <span className="block text-[12px] text-text-muted">{c.note}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+/** Tap the item → checking → tap the artwork → sign-in stand-in → aligning → hold the artwork → the vault. */
+function FlowPhone({ keystone, items }: { keystone: PublicKeystone; items: GalleryItem[] }) {
+  const [s, setS] = useState<State>({ status: "signed-out", access: null, phase: "idle" });
+  const [signIn, setSignIn] = useState(false);
+  const [inVault, setInVault] = useState(false);
+  const timers = useRef<number[]>([]);
+  const at = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
+  useEffect(() => {
+    at(900, () => setS((x) => ({ ...x, access: "verifying" })));
+    at(2000, () => setS((x) => ({ ...x, access: "chip" }))); // the dial keeps "checking" up to 3.2 s
+    return () => timers.current.forEach(clearTimeout);
+  }, []);
+  return (
+    <figure>
+      <PhonePreview>
+        <div className="h-full overflow-y-auto">
+          {inVault ? (
+            <PlateVault keystone={keystone} items={items} onOpen={() => {}} contained animateGalleryEntrance />
+          ) : (
+            <PlateClaim keystone={keystone} {...s} securing={signIn} onClaim={() => setSignIn(true)} onEnter={() => setInVault(true)} contained control="dial" />
+          )}
+        </div>
+        {signIn && (
+          <div className="absolute inset-0 z-30 flex items-end bg-black/40">
+            <div className="w-full rounded-t-2xl bg-white p-6 text-[#161616]">
+              <p className="text-[17px] font-semibold">Sign in to secure your keystone</p>
+              <p className="mt-1 text-[13px] text-[#66665F]">Sample sign-in. The live app shows Privy here.</p>
+              <button
+                onClick={() => {
+                  setSignIn(false);
+                  setS((x) => ({ ...x, status: "not-holder", phase: "minting" }));
+                  at(1800, () => setS((x) => ({ ...x, status: "holder", phase: "minted" })));
+                }}
+                className="mt-5 h-12 w-full rounded-md bg-[#161616] text-[15px] font-medium text-white"
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        )}
+      </PhonePreview>
+      <figcaption className="mt-3 max-w-[312px] text-[12px] text-text-muted">Tap the artwork when it says Tap to sign in, Continue on the sheet, then hold the artwork to enter.</figcaption>
+    </figure>
+  );
+}
