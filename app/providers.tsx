@@ -20,7 +20,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
           accentColor: "#FFFFFF",
           // PNG at 2:1, as Privy asks; the keystone mark from the claim screen.
           logo: "/keystone-signin.png",
-          landingHeader: "Welcome to your keystones",
+          landingHeader: "KEYSTONES",
           loginMessage: "No password. We send you a one-time code.",
           showWalletLoginFirst: false,
           walletList: [],
