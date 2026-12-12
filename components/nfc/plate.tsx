@@ -14,7 +14,7 @@ import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import KeystoneOrb, { OrbSlider, type OrbStage } from "./KeystoneOrb";
 import ArchClaim from "./ArchClaim";
-import Dial from "./Dial";
+import Dial, { type RingLook } from "./Dial";
 import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
@@ -241,6 +241,7 @@ export function PlateClaim({
   contained = false,
   motion: motionSet = false,
   control = "dial",
+  dialLook,
 }: {
   keystone: PlateKeystone;
   status: AccessStatus;
@@ -261,6 +262,8 @@ export function PlateClaim({
   motion?: boolean;
   /** The claim control: the Dial (live, components/nfc/Dial.tsx); the Frost arch and the earlier orb stay in the lab to compare. */
   control?: "orb" | "arch" | "dial";
+  /** How the dial's ring is drawn (design lab); missing → the live look. */
+  dialLook?: RingLook;
 }) {
   const [press, setPress] = useState(0);
   const t = resolveTheme(keystone).claim;
@@ -375,6 +378,7 @@ export function PlateClaim({
               <Dial
                 stage={orbStage}
                 failedStep={dialFailedStep}
+                look={dialLook}
                 message={dialText}
                 label={enterable ? t.enterButton : t.claimButton}
                 radius={art.radius || 0}

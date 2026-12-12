@@ -24,7 +24,18 @@ import type { OrbStage } from "./KeystoneOrb";
  */
 
 const GAP = 4; // px between the artwork's edge and the ring's centre line
-const LINE = 1.6; // ring thickness, px
+
+/** Ways the ring can be drawn, to make it stand out on any artwork or background (compared in /lab/dial). */
+export const RING_LOOKS = {
+  plain: { name: "Plain", note: "1.6 px white line", line: 1.6, color: "#FFFFFF" },
+  shadow: { name: "Soft shadow", note: "White line, a soft dark shadow under it", line: 1.6, color: "#FFFFFF", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.6))" },
+  keyline: { name: "Dark keyline", note: "White line on a wider dark band (live)", line: 1.6, color: "#FFFFFF", under: { width: 4.5, color: "rgb(0 0 0 / 0.38)" } },
+  bold: { name: "Bold + shadow", note: "2.4 px white line, soft shadow", line: 2.4, color: "#FFFFFF", filter: "drop-shadow(0 1px 3px rgb(0 0 0 / 0.55))" },
+  halo: { name: "Light halo", note: "White line with a faint white halo", line: 1.8, color: "#FFFFFF", filter: "drop-shadow(0 0 3px rgb(255 255 255 / 0.75)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.35))" },
+  warm: { name: "Warm gold", note: "2 px pale gold line, soft shadow", line: 2, color: "#F4D6A0", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.55))" },
+  ice: { name: "Ice blue", note: "2 px pale blue line, soft shadow", line: 2, color: "#BFE3FF", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.55))" },
+} as const satisfies Record<string, { name: string; note: string; line: number; color: string; filter?: string; under?: { width: number; color: string } }>;
+export type RingLook = keyof typeof RING_LOOKS;
 const LEN = GAP; // room the ring takes beyond the artwork, for the wording below
 const HOLD_MS = 1000;
 /** Checking stays on screen at least this long, so it reads as a step (Victor: "increase time of checking item"). */
@@ -52,6 +63,7 @@ export default function Dial({
   failedStep,
   message,
   alignMessage = "Aligning…",
+  look = "keyline",
   label,
   radius = 0,
   style,
@@ -66,6 +78,8 @@ export default function Dial({
   message?: string;
   /** Shown while "Aligning…" is held on screen after the real step has moved on. */
   alignMessage?: string;
+  /** How the ring is drawn (RING_LOOKS); the live claim screen uses "keyline". */
+  look?: RingLook;
   /** Accessible name when the artwork is a button (sign in, or enter). */
   label: string;
   /** The artwork's corner radius, px, so the ring follows it. */
@@ -151,6 +165,7 @@ export default function Dial({
   };
   const press = useTransform(p, [0, 1], [1, HOLD_SCALE]);
 
+  const L: { line: number; color: string; filter?: string; under?: { width: number; color: string } } = RING_LOOKS[look];
   const waiting = shown === "aligning" || shown === "signing" || shown === "forging";
   const tapNow = shown === "ready" || shown === "enter";
   const breathe = tapNow && !reduced && hv === 0;
@@ -174,6 +189,7 @@ export default function Dial({
       <motion.svg
         aria-hidden="true"
         className="pointer-events-none absolute left-0 top-0 overflow-visible"
+        style={{ filter: L.filter }}
         width={size.w}
         height={size.h}
         animate={breathe ? { opacity: [0.5, 1, 0.5] } : { opacity: 1 }}
@@ -181,18 +197,23 @@ export default function Dial({
       >
         {d && (
           <>
+            {/* A dark band under the ring, for looks that have one. */}
+            {L.under && (
+              <motion.path d={d} fill="none" strokeWidth={L.under.width} stroke={L.under.color} initial={false}
+                animate={{ opacity: shown === "idle" ? 0.6 : 1 }} transition={{ duration: 0.2 }} />
+            )}
             {/* The ring itself. */}
-            <motion.path d={d} fill="none" strokeWidth={LINE} stroke={failed ? "#F0A595" : "#FFFFFF"} initial={false}
+            <motion.path d={d} fill="none" strokeWidth={L.line} stroke={failed ? "#F0A595" : L.color} initial={false}
               animate={{ opacity: failed ? 0.85 : shown === "idle" ? DIM : shown === "enter" && hv > 0 ? 0.45 : waiting && !reduced ? 0.6 : 0.95 }}
               transition={{ duration: 0.2 }} />
             {/* Waiting: a brighter stretch of light circles the ring. */}
             {waiting && !failed && !reduced && (
-              <motion.path d={d} fill="none" strokeWidth={LINE} stroke="#FFFFFF" strokeLinecap="round" pathLength={1} strokeDasharray="0.22 0.78"
+              <motion.path d={d} fill="none" strokeWidth={L.line} stroke={L.color} strokeLinecap="round" pathLength={1} strokeDasharray="0.22 0.78"
                 initial={{ strokeDashoffset: 0 }} animate={{ strokeDashoffset: -1 }} transition={{ duration: 1.6, ease: "linear", repeat: Infinity }} />
             )}
             {/* Holding: the ring fills clockwise from the top. */}
             {shown === "enter" && hv > 0 && (
-              <path d={d} fill="none" strokeWidth={LINE} stroke="#FFFFFF" strokeLinecap="round" pathLength={1} strokeDasharray={`${hv} 1`} />
+              <path d={d} fill="none" strokeWidth={L.line} stroke={L.color} strokeLinecap="round" pathLength={1} strokeDasharray={`${hv} 1`} />
             )}
           </>
         )}

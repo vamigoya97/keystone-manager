@@ -6,6 +6,7 @@ import type { GalleryItem, PublicKeystone } from "@/lib/keystones";
 import type { AccessStatus } from "@/lib/useAccess";
 import PhonePreview from "@/components/admin/PhonePreview";
 import { PlateClaim, PlateVault, type ClaimAccess, type MintPhase } from "@/components/nfc/plate";
+import { RING_LOOKS, type RingLook } from "@/components/nfc/Dial";
 
 type State = { status: AccessStatus; access: ClaimAccess; phase: MintPhase; securing?: boolean; error?: string };
 type Case = { id: string; title: string; note: string; state: State };
@@ -25,6 +26,9 @@ const CASES: Case[] = [
 export default function DialLab({ keystone, options, items }: { keystone: PublicKeystone; options: { slug: string; name: string }[]; items: GalleryItem[] }) {
   const router = useRouter();
   const [run, setRun] = useState(0);
+  // The ring look used by the flow and every state; Ring versions shows them all.
+  const [look, setLook] = useState<RingLook>("keyline");
+  const looks = Object.keys(RING_LOOKS) as RingLook[];
   return (
     <main className="min-h-screen bg-surface px-6 py-8 sm:px-10">
       <header className="mb-10 flex flex-wrap items-end justify-between gap-4">
@@ -49,18 +53,42 @@ export default function DialLab({ keystone, options, items }: { keystone: Public
       </header>
 
       <section className="mb-14">
-        <h2 className="mb-5 border-b border-border-subtle pb-3 text-[15px] font-semibold">Play the flow</h2>
-        <FlowPhone key={`${keystone.slug}-${run}`} keystone={keystone} items={items} />
+        <h2 className="mb-1 border-b border-border-subtle pb-3 text-[15px] font-semibold">Ring versions</h2>
+        <p className="mb-5 mt-3 text-[12px] text-text-secondary">Each look at Tap to sign in (top) and while waiting (bottom). Pick one to use it in the flow and every state below.</p>
+        <div className="flex flex-wrap gap-8">
+          {looks.map((l) => (
+            <figure key={`${keystone.slug}-${l}-${run}`} className="w-[230px]">
+              {/* The previews hold their own buttons, so the picker is a div acting as a button and the previews are inert. */}
+              <div role="button" tabIndex={0} onClick={() => setLook(l)} aria-pressed={look === l} aria-label={`Use ${RING_LOOKS[l].name}`}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setLook(l); } }}
+                className={`block w-full cursor-pointer rounded-2xl p-1 text-left focus-visible:outline-2 focus-visible:outline-accent ${look === l ? "ring-2 ring-accent" : "ring-1 ring-border-subtle hover:ring-border-default"}`}>
+                <div inert className="pointer-events-none flex flex-col gap-1">
+                  <Mini keystone={keystone} look={l} state={{ status: "signed-out", access: "chip", phase: "idle" }} />
+                  <Mini keystone={keystone} look={l} state={{ status: "not-holder", access: "chip", phase: "minting" }} />
+                </div>
+              </div>
+              <figcaption className="mt-2">
+                <span className="block text-[13px] font-medium">{RING_LOOKS[l].name}{look === l ? " · selected" : ""}</span>
+                <span className="block text-[12px] text-text-muted">{RING_LOOKS[l].note}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
       </section>
 
       <section className="mb-14">
-        <h2 className="mb-5 border-b border-border-subtle pb-3 text-[15px] font-semibold">Every state</h2>
+        <h2 className="mb-5 border-b border-border-subtle pb-3 text-[15px] font-semibold">Play the flow · {RING_LOOKS[look].name}</h2>
+        <FlowPhone key={`${keystone.slug}-${run}-${look}`} keystone={keystone} items={items} look={look} />
+      </section>
+
+      <section className="mb-14">
+        <h2 className="mb-5 border-b border-border-subtle pb-3 text-[15px] font-semibold">Every state · {RING_LOOKS[look].name}</h2>
         <div className="flex flex-wrap gap-8">
           {CASES.map((c) => (
             <figure key={`${keystone.slug}-${c.id}-${run}`}>
               <PhonePreview>
                 <div className="h-full overflow-y-auto">
-                  <PlateClaim keystone={keystone} {...c.state} securing={c.state.securing} error={c.state.error} onClaim={() => {}} onEnter={() => {}} contained control="dial" />
+                  <PlateClaim keystone={keystone} {...c.state} securing={c.state.securing} error={c.state.error} onClaim={() => {}} onEnter={() => {}} contained control="dial" dialLook={look} />
                 </div>
               </PhonePreview>
               <figcaption className="mt-3 max-w-[312px]">
@@ -76,7 +104,7 @@ export default function DialLab({ keystone, options, items }: { keystone: Public
 }
 
 /** Tap the item → checking → tap the artwork → sign-in stand-in → aligning → hold the artwork → the vault. */
-function FlowPhone({ keystone, items }: { keystone: PublicKeystone; items: GalleryItem[] }) {
+function FlowPhone({ keystone, items, look }: { keystone: PublicKeystone; items: GalleryItem[]; look: RingLook }) {
   const [s, setS] = useState<State>({ status: "signed-out", access: null, phase: "idle" });
   const [signIn, setSignIn] = useState(false);
   const [inVault, setInVault] = useState(false);
@@ -94,7 +122,7 @@ function FlowPhone({ keystone, items }: { keystone: PublicKeystone; items: Galle
           {inVault ? (
             <PlateVault keystone={keystone} items={items} onOpen={() => {}} contained animateGalleryEntrance />
           ) : (
-            <PlateClaim keystone={keystone} {...s} securing={signIn} onClaim={() => setSignIn(true)} onEnter={() => setInVault(true)} contained control="dial" />
+            <PlateClaim keystone={keystone} {...s} securing={signIn} onClaim={() => setSignIn(true)} onEnter={() => setInVault(true)} contained control="dial" dialLook={look} />
           )}
         </div>
         {signIn && (
@@ -118,5 +146,16 @@ function FlowPhone({ keystone, items }: { keystone: PublicKeystone; items: Galle
       </PhonePreview>
       <figcaption className="mt-3 max-w-[312px] text-[12px] text-text-muted">Tap the artwork when it says Tap to sign in, Continue on the sheet, then hold the artwork to enter.</figcaption>
     </figure>
+  );
+}
+
+/** A cropped claim screen around the artwork, for comparing ring looks side by side. */
+function Mini({ keystone, look, state }: { keystone: PublicKeystone; look: RingLook; state: State }) {
+  return (
+    <div className="relative h-[200px] overflow-hidden rounded-xl">
+      <div className="absolute inset-x-0 top-1/2 h-[560px] -translate-y-1/2">
+        <PlateClaim keystone={keystone} {...state} onClaim={() => {}} onEnter={() => {}} contained control="dial" dialLook={look} />
+      </div>
+    </div>
   );
 }
