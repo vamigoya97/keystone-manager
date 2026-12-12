@@ -1,17 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ClaimStyle, Keystone, KeystoneTheme, ThemeMedia } from "@/lib/keystones";
 import { CLAIM_LIMITS, MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS, claimStyle, legacyLook, resolveLook, sanitizeTheme, withoutLegacyLook } from "@/lib/theme";
 import { PlateClaim, PlateDrops, type ClaimAccess, type MintPhase, type PlateKeystone } from "@/components/nfc/plate";
-import { RING_STANDARD, STYLE_LIMITS, dropsStyle, type DropsStyle, type KeystoneLook } from "@/lib/appearance";
+import { RING_STANDARD, STYLE_LIMITS, dropAspect, dropsStyle, keystoneShadow, ringCss, ringOutline, type DropsStyle, type KeystoneLook, type KeystoneLookFields } from "@/lib/appearance";
+import TokenCard from "@/components/nfc/TokenCard";
+import { MediaView } from "@/components/nfc/themed";
 import { dialGroup } from "./dialGroup";
 import { consoleDrops } from "@/lib/drops";
 import type { MemberDrop } from "@/lib/keystones";
 import type { AccessStatus } from "@/lib/useAccess";
 import type { Detail } from "./AdminApp";
 import { acceptFor, useMediaUpload } from "./MediaPicker";
-import { DropTarget, PHONE_H, PHONE_W, PhoneCard } from "./PhoneCard";
+import { DropTarget, ItemCard, PHONE_H, PHONE_W, PhoneCard } from "./PhoneCard";
 import StyleControls from "./StyleControls";
 import { Button, useAdminApi } from "./ui";
 
@@ -22,18 +24,20 @@ const READY_STATE = { status: "signed-out" as AccessStatus, access: "chip" as Cl
 const own = (t: KeystoneTheme) => JSON.stringify(sanitizeTheme({ background: t.background, look: t.look, claim: t.claim, drops: t.drops }));
 
 /**
- * The keystone's member screens, as phone cards side by side: Look and Feel
- * (the claim screen) and Drops Window. The keystone's look (corners, shadow,
- * dial) and the drop cards' look are the same on every page they appear, so
- * they're marked "every page"; each screen sets only its own layout,
- * background and text color. One Save covers them all.
+ * The keystone's customization, split in two: items (the keystone artwork and
+ * its drop cards: how each looks, the same on every page) and pages (the claim
+ * screen and the Drops window: each one's layout, background and text). One
+ * Save covers them all.
  */
 export default function CustomizeTab({
   detail,
   onChange,
+  children,
 }: {
   detail: Detail;
   onChange: (next?: Partial<Detail>) => void;
+  /** Lays out the item cards and the page cards (AdminApp puts them under Items and Pages). */
+  children: (parts: { items: ReactNode; pages: ReactNode }) => ReactNode;
 }) {
   const { keystone } = detail;
   const api = useAdminApi();
@@ -129,15 +133,85 @@ export default function CustomizeTab({
     </>
   );
   const card = { status, statusTone, actions };
-  const lookChanged =
-    !!theme.look || !!theme.claim?.backgroundColor || theme.claim?.dim !== undefined || theme.claim?.opacity !== undefined || theme.claim?.saturation !== undefined || !!theme.claim?.text?.color || !!theme.claim?.artwork || !!theme.claim?.dial;
+  // Items: how the keystone and its drop cards look, the same on every page.
+  const keystoneLookChanged = !!theme.look || theme.claim?.artwork?.radius !== undefined || theme.claim?.artwork?.shadow !== undefined || !!theme.claim?.dial;
+  const dropLookChanged = DROP_LOOK.some((k) => dropsLook?.[k] !== undefined);
+  // Pages: the claim screen's and the Drops window's own layout, background and text.
+  const claimPageChanged =
+    !!theme.claim?.backgroundColor || theme.claim?.dim !== undefined || theme.claim?.opacity !== undefined || theme.claim?.saturation !== undefined || !!theme.claim?.text?.color ||
+    ["size", "position", "x", "y"].some((k) => theme.claim?.artwork?.[k as "size"] !== undefined);
+  const dropPageChanged = !!dropsLook && Object.keys(dropsLook).some((k) => !DROP_LOOK.includes(k as (typeof DROP_LOOK)[number]));
+  /** Back to standard for one side of the drops style: the cards' look, or the window's own settings. */
+  const resetDrops = (lookFields: boolean) => {
+    const rest = Object.fromEntries(Object.entries(dropsLook ?? {}).filter(([k]) => DROP_LOOK.includes(k as (typeof DROP_LOOK)[number]) !== lookFields)) as DropsStyle;
+    setDrops({ style: Object.keys(rest).length ? rest : null });
+  };
+  const sampleBanner = memberDrops.find((d) => d.banner)?.banner ?? keystone.theme?.gallery?.banner;
 
-  return (
-    // Side by side at one shared height; scrolls sideways when the window is narrower than both.
-    <div className="flex flex-nowrap items-stretch gap-4 overflow-x-auto pb-3">
+  const items = (
+    <>
+      <ItemCard
+        id="customize-keystone-item"
+        title="Keystone artwork"
+        caption="Claim screen · My Keystones"
+        note="Corners, shadow and dial, the same on every page. On the claim screen the dial lights up when the member can act."
+        {...card}
+        item={() => <KeystoneItem keystone={keystone} look={look} />}
+        controls={
+          <StyleControls
+            onReset={keystoneLookChanged ? () => setLook(null) : undefined}
+            groups={[
+              {
+                title: "Keystone",
+                fields: [
+                  { label: "Shadow", value: look.shadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setLook({ shadow: v }) },
+                  { label: "Corner radius", value: look.radius, unit: "px", ...STYLE_LIMITS.keystoneRadius, onChange: (v) => setLook({ radius: v }) },
+                ],
+              },
+              dialGroup(look, theme.look ?? legacyLook(theme.claim), RING_STANDARD, setLook),
+            ]}
+          />
+        }
+      />
+      <ItemCard
+        id="customize-drop-item"
+        title="Drop cards"
+        caption="Drops window"
+        note="Shape, corners, shadow and dial, the same on every page. Card media is each drop's banner (Drops tab)."
+        direction="column"
+        {...card}
+        item={() => <DropItem look={cards} banner={sampleBanner} palette={keystone.palette} />}
+        controls={
+          <StyleControls
+            onReset={dropLookChanged ? () => resetDrops(true) : undefined}
+            groups={[
+              {
+                title: "Card",
+                fields: [
+                  {
+                    label: "Shape",
+                    choice: cards.cardShape,
+                    standard: STYLE_LIMITS.cardShape.standard,
+                    options: [{ value: "3:1", label: "3:1" }, { value: "2:1", label: "2:1" }, { value: "1:1", label: "1:1" }],
+                    onChoice: (v) => setCards({ cardShape: v === "2:1" || v === "1:1" ? v : "3:1" }),
+                  },
+                  { label: "Shadow", value: cards.cardShadow, unit: "%", ...STYLE_LIMITS.cardShadow, onChange: (v) => setCards({ cardShadow: v }) },
+                  { label: "Corner radius", value: cards.cardRadius, unit: "px", ...STYLE_LIMITS.cardRadius, onChange: (v) => setCards({ cardRadius: v }) },
+                ],
+              },
+              dialGroup(cards, dropsLook, RING_STANDARD, setCards),
+            ]}
+          />
+        }
+      />
+    </>
+  );
+
+  const pages = (
+    <>
       <PhoneCard
         id="customize-look"
-        title="Look and Feel"
+        title="Claim Screen"
         caption="Member preview · Claim screen"
         note={
           <>
@@ -150,24 +224,20 @@ export default function CustomizeTab({
         controls={
           <StyleControls
             onReset={
-              lookChanged
-                ? () => { setLook(null); patchClaim((c) => ({ ...c, backgroundColor: undefined, dim: undefined, opacity: undefined, saturation: undefined, artwork: undefined, dial: undefined, text: c.text && { ...c.text, color: undefined } })); }
+              claimPageChanged
+                ? () => patchClaim((c) => ({
+                    ...c, backgroundColor: undefined, dim: undefined, opacity: undefined, saturation: undefined,
+                    // Keeps older corners/shadow saved here: they belong to the keystone's look.
+                    artwork: c.artwork && (c.artwork.radius !== undefined || c.artwork.shadow !== undefined) ? { radius: c.artwork.radius, shadow: c.artwork.shadow } : undefined,
+                    text: c.text && { ...c.text, color: undefined },
+                  }))
                 : undefined
             }
             groups={[
-              // The keystone's look: the same on the claim screen and My Keystones.
-              {
-                title: "Keystone · every page",
-                fields: [
-                  { label: "Shadow", value: look.shadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setLook({ shadow: v }) },
-                  { label: "Corner radius", value: look.radius, unit: "px", ...STYLE_LIMITS.keystoneRadius, onChange: (v) => setLook({ radius: v }) },
-                ],
-              },
-              { ...dialGroup(look, theme.look ?? legacyLook(theme.claim), RING_STANDARD, setLook), title: "Dial · every page" },
               {
                 title: "Layout",
                 fields: [
-                  { label: "Size", value: style.artwork.size, unit: "%", ...L.size, standard: 50, onChange: (v) => setClaim("artwork", { size: v }) },
+                  { label: "Keystone size", value: style.artwork.size, unit: "%", ...L.size, standard: 50, onChange: (v) => setClaim("artwork", { size: v }) },
                   { label: "X (left ↔ right)", value: style.artwork.x, unit: "%", ...L.x, standard: 0, onChange: (v) => setClaim("artwork", { x: v }) },
                   { label: "Y (up ↕ down)", value: style.artwork.y, unit: "%", ...L.y, standard: 0, onChange: (v) => setClaim("artwork", { y: v }) },
                 ],
@@ -207,33 +277,18 @@ export default function CustomizeTab({
         note={
           <>
             Shown when a member can open two or more drops. Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s; without one it uses the
-            claim screen&apos;s. Card media is each drop&apos;s banner (Drops tab).
+            claim screen&apos;s.
           </>
         }
         {...card}
         controls={
           <StyleControls
-            onReset={dropsLook ? () => setDrops({ style: null }) : undefined}
+            onReset={dropPageChanged ? () => resetDrops(false) : undefined}
             groups={[
-              {
-                title: "Drop cards · every page",
-                fields: [
-                  { label: "Shadow", value: cards.cardShadow, unit: "%", ...STYLE_LIMITS.cardShadow, onChange: (v) => setCards({ cardShadow: v }) },
-                  { label: "Corner radius", value: cards.cardRadius, unit: "px", ...STYLE_LIMITS.cardRadius, onChange: (v) => setCards({ cardRadius: v }) },
-                  {
-                    label: "Shape",
-                    choice: cards.cardShape,
-                    standard: STYLE_LIMITS.cardShape.standard,
-                    options: [{ value: "3:1", label: "3:1" }, { value: "2:1", label: "2:1" }, { value: "1:1", label: "1:1" }],
-                    onChoice: (v) => setCards({ cardShape: v === "2:1" || v === "1:1" ? v : "3:1" }),
-                  },
-                ],
-              },
-              { ...dialGroup(cards, dropsLook, RING_STANDARD, setCards), title: "Dial · every page" },
               {
                 title: "Layout",
                 fields: [
-                  { label: "Size", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
+                  { label: "Card size", value: cards.cardSize, unit: "%", ...STYLE_LIMITS.cardSize, onChange: (v) => setCards({ cardSize: v }) },
                   {
                     label: "Direction",
                     choice: cards.cardsDirection,
@@ -295,6 +350,36 @@ export default function CustomizeTab({
           removeClassName="right-3 top-3"
         />
       </PhoneCard>
+    </>
+  );
+
+  return children({ items, pages });
+}
+
+/** The drop card fields that are its look (the same on every page); the rest are the Drops window's own. */
+const DROP_LOOK = ["cardShape", "cardShadow", "cardRadius", "ringStyle", "ringColor", "ringOpacity", "ringWidth", "ringGap"] as const;
+
+/** The keystone artwork as it rests on any page: its corners, shadow and dial. */
+function KeystoneItem({ keystone, look }: { keystone: Keystone; look: KeystoneLookFields }) {
+  const ring = ringCss(look);
+  return (
+    <div className="relative" style={{ width: 92 }}>
+      <div className="overflow-hidden" style={{ borderRadius: look.radius, boxShadow: keystoneShadow(look.shadow) }}>
+        <TokenCard keystone={keystone} />
+      </div>
+      {ring && <span aria-hidden className="pointer-events-none absolute" style={ring} />}
+    </div>
+  );
+}
+
+/** One drop card: a drop's banner (else the keystone's colors) at the card's shape, corners, shadow and dial. */
+function DropItem({ look, banner, palette }: { look: Required<DropsStyle>; banner?: ThemeMedia; palette: [string, string] }) {
+  return (
+    <div
+      className="overflow-hidden"
+      style={{ width: 200, aspectRatio: dropAspect(look.cardShape), maxHeight: 110, borderRadius: look.cardRadius, background: `linear-gradient(135deg, ${palette[0]}, ${palette[1]})`, ...ringOutline(look, keystoneShadow(look.cardShadow)) }}
+    >
+      {banner && <MediaView media={banner} className="h-full w-full object-cover" />}
     </div>
   );
 }

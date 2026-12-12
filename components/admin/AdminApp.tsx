@@ -367,21 +367,32 @@ export function OperatorConsole({
                   <DetailsTab key={detail.keystone.slug} detail={detail} onChange={onChange} />
                 ) : (
                   <>
-                    <CustomizeTab key={detail.keystone.slug} detail={detail} onChange={onChange} />
-                    {/* Under the keystone's screens: the operator's two member pages. */}
-                    <section aria-labelledby="operator-appearance-heading" className="mt-10 border-t pt-8">
-                      <h2 id="operator-appearance-heading" className="text-lg font-semibold tracking-tight">{operator.name} · member pages</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">Main Menu and My Keystones. These apply to all of {operator.name}&apos;s keystones, not just this one.</p>
-                      {/* Side by side at one shared height; wraps (never scrolls sideways) when the window is narrower. */}
-                      <div className="mt-5 flex flex-wrap items-stretch gap-4">
+                    {/* Items (how each thing looks, the same on every page) apart from pages (each page's background and layout). */}
+                    <CustomizeTab key={detail.keystone.slug} detail={detail} onChange={onChange}>
+                      {(k) => (
                         <OperatorAppearance
                           key={operator.id}
                           operator={operator}
                           keystones={operatorTokens}
                           onSaved={(updated) => setOperators((ops) => ops?.map((op) => (op.id === updated.id ? updated : op)) ?? null)}
-                        />
-                      </div>
-                    </section>
+                        >
+                          {(o) => (
+                            <>
+                              <section aria-labelledby="customize-items-heading">
+                                <h2 id="customize-items-heading" className="text-lg font-semibold tracking-tight">Items</h2>
+                                <p className="mt-1 text-sm text-muted-foreground">How the keystone artwork, its drop cards and {operator.name}&apos;s logo look, the same on every page they appear. The logo applies to all of {operator.name}&apos;s keystones.</p>
+                                <div className="mt-5 flex flex-wrap items-stretch gap-4">{k.items}{o.items}</div>
+                              </section>
+                              <section aria-labelledby="customize-pages-heading" className="mt-10 border-t pt-8">
+                                <h2 id="customize-pages-heading" className="text-lg font-semibold tracking-tight">Pages</h2>
+                                <p className="mt-1 text-sm text-muted-foreground">Each page&apos;s background and layout. Claim Screen and Drops Window are this keystone&apos;s; Main Menu and My Keystones apply to all of {operator.name}&apos;s keystones.</p>
+                                <div className="mt-5 flex flex-wrap items-stretch gap-4">{k.pages}{o.pages}</div>
+                              </section>
+                            </>
+                          )}
+                        </OperatorAppearance>
+                      )}
+                    </CustomizeTab>
                   </>
                 )}
               </div>

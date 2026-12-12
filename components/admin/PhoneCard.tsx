@@ -23,7 +23,7 @@ export function PhoneCard({ id, title, caption, note, status, statusTone, action
       {/* Save sits at the bottom, so cards stretched to a shared height line up. */}
       <div className="flex flex-col gap-4">
         <div className="flex w-[252px] items-baseline justify-between gap-3">
-          <h2 id={id} className="text-[15px] font-semibold">{title}</h2>
+          <h3 id={id} className="text-[15px] font-semibold">{title}</h3>
           <span role="status" className={`text-xs ${statusTone}`}>{status}</span>
         </div>
         <figure className="flex flex-col items-center gap-5 pt-1.5">
@@ -113,5 +113,55 @@ export function DropTarget({
         </button>
       )}
     </div>
+  );
+}
+
+/** The two backdrops an item is previewed on: a dark page and the standard light one. */
+const ITEM_BACKDROPS = [
+  { bg: "#0E0E0E", ink: "rgba(255,255,255,0.55)", label: "On dark" },
+  { bg: "#E5E5E2", ink: "rgba(22,22,22,0.55)", label: "On light" },
+];
+
+/**
+ * A console card for one item's look (keystone artwork, drop cards, operator
+ * logo): the item on a dark and a light page, the same on every page it
+ * appears, with its controls to the right. Pages (background, layout) are
+ * edited in PhoneCards.
+ */
+export function ItemCard({ id, title, caption, note, status, statusTone, actions, controls, direction = "row", item, children }: {
+  id: string; title: string; caption: string; note?: React.ReactNode; status: string; statusTone: string; actions: React.ReactNode; controls?: React.ReactNode;
+  /** The two previews side by side (row) or one above the other (column, for wide items). */
+  direction?: "row" | "column";
+  /** The item, drawn once per backdrop. */
+  item: (dark: boolean) => React.ReactNode;
+  /** Over the whole preview (e.g. an upload target). */
+  children?: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="flex w-fit shrink-0 flex-wrap items-stretch gap-x-5 gap-y-4 rounded-xl border bg-white/[0.03] p-4">
+      <div className="flex flex-col gap-4">
+        <div className="flex w-[252px] items-baseline justify-between gap-3">
+          <h3 id={id} className="text-[15px] font-semibold">{title}</h3>
+          <span role="status" className={`text-xs ${statusTone}`}>{status}</span>
+        </div>
+        <figure className="flex flex-col items-center gap-5 pt-1.5">
+          <div className={`relative flex h-[300px] w-[252px] overflow-hidden rounded-[20px] [font-family:var(--font-plate),system-ui,sans-serif] ${direction === "row" ? "flex-row" : "flex-col"}`}>
+            {ITEM_BACKDROPS.map((b, i) => (
+              <div key={b.label} className="relative flex flex-1 items-center justify-center p-4" style={{ background: b.bg }}>
+                {item(i === 0)}
+                <span className="pointer-events-none absolute bottom-2 left-0 right-0 text-center text-[10px]" style={{ color: b.ink }}>{b.label}</span>
+              </div>
+            ))}
+            {children}
+          </div>
+          <figcaption className="flex w-[252px] flex-col items-center gap-1.5 text-center">
+            <span className="text-xs text-muted-foreground">{caption}</span>
+            {note && <span className="text-[11px] leading-snug text-muted-foreground/80">{note}</span>}
+          </figcaption>
+        </figure>
+        <div className="mt-auto flex w-[252px] gap-2">{actions}</div>
+      </div>
+      {controls && <div className="max-h-[680px] self-start overflow-y-auto pr-1 sm:pt-[42px]">{controls}</div>}
+    </section>
   );
 }

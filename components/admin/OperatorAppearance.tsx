@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Keystone, Operator, ThemeMedia } from "@/lib/keystones";
 import TokenCard from "@/components/nfc/TokenCard";
 import { MEDIA_MAX_BYTES, VIDEO_MAX_SECONDS } from "@/lib/theme";
@@ -8,7 +8,7 @@ import { MediaView } from "@/components/nfc/themed";
 import { isDark } from "@/components/nfc/plate";
 import { Button, useAdminApi } from "./ui";
 import StyleControls, { type StyleGroup } from "./StyleControls";
-import { DropTarget, PhoneCard } from "./PhoneCard";
+import { DropTarget, ItemCard, PhoneCard } from "./PhoneCard";
 import { STYLE_LIMITS, borderCss, iconShadow, keystoneShadow, keystonesStyle, menuStyle, ringCss, saturationFilter, type KeystonesStyle, type MenuStyle } from "@/lib/appearance";
 import { resolveLook } from "@/lib/theme";
 import { acceptFor, useMediaUpload } from "./MediaPicker";
@@ -56,7 +56,13 @@ function pageGroups(
  * icon, anywhere else for that page's background. Operators falls back to the
  * My Keystones background until it has one of its own.
  */
-export default function OperatorAppearance({ operator, keystones, onSaved }: { operator: Operator; keystones: Omit<Keystone, "gallery">[]; onSaved: (op: Operator) => void }) {
+export default function OperatorAppearance({ operator, keystones, onSaved, children }: {
+  operator: Operator;
+  keystones: Omit<Keystone, "gallery">[];
+  onSaved: (op: Operator) => void;
+  /** Lays out the item card (the logo) and the page cards (AdminApp puts them under Items and Pages). */
+  children: (parts: { items: ReactNode; pages: ReactNode }) => ReactNode;
+}) {
   const api = useAdminApi();
   const [icon, setIcon] = useState(operator.appearance?.icon);
   const [background, setBackground] = useState(operator.appearance?.background);
@@ -67,6 +73,14 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
   const menu = menuStyle(menuLook);
   const tiles = keystonesStyle(keystonesLook);
   const setMenu = (patch: Partial<MenuStyle>) => setMenuLook({ ...menuLook, ...patch });
+  // The logo's look (an item) vs the Main Menu page's own settings.
+  const ICON_LOOK = ["iconShadow", "iconRadius", "iconBorderWidth", "iconBorderColor"];
+  const menuIconChanged = ICON_LOOK.some((k) => menuLook?.[k as keyof MenuStyle] !== undefined);
+  const menuPageChanged = !!menuLook && Object.keys(menuLook).some((k) => !ICON_LOOK.includes(k));
+  const resetMenu = (logoFields: boolean) => {
+    const rest = Object.fromEntries(Object.entries(menuLook ?? {}).filter(([k]) => ICON_LOOK.includes(k) !== logoFields)) as MenuStyle;
+    setMenuLook(Object.keys(rest).length ? rest : undefined);
+  };
   const setTiles = (patch: Partial<KeystonesStyle>) => setKeystonesLook({ ...keystonesLook, ...patch });
   // My Keystones ink, as members see it: the operator's text color, else light over a dark page or a strong background.
   const tilesPage = tiles.backgroundColor || LIGHT_PAGE;
@@ -136,21 +150,63 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
     </>
   );
 
-  return (
+  const logo = (
+    <ItemCard
+      id="appearance-logo-item"
+      title="Operator logo"
+      caption="Main Menu"
+      note="PNG, JPG, WebP, GIF or AVIF · Click or drop on the preview. Corners, shadow and border, the same wherever the logo appears."
+      status={status}
+      statusTone={statusTone}
+      actions={actions}
+      item={() => (
+        <span className="flex items-center justify-center overflow-hidden bg-white/5" style={{ width: ROW_ICON, height: ROW_ICON, borderRadius: `${menu.iconRadius}%`, border: borderCss(menu.iconBorderWidth, menu.iconBorderColor), boxShadow: iconShadow(menu.iconShadow, 0.35) }}>
+          {icon && <MediaView media={icon} className="h-full w-full object-cover" />}
+        </span>
+      )}
+      controls={
+        <StyleControls
+          onReset={menuIconChanged ? () => resetMenu(true) : undefined}
+          groups={[
+            {
+              title: "Logo",
+              fields: [
+                { label: "Shadow", value: menu.iconShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setMenu({ iconShadow: v }) },
+                { label: "Corner radius", value: menu.iconRadius, unit: "%", ...STYLE_LIMITS.iconRadius, onChange: (v) => setMenu({ iconRadius: v }) },
+                { label: "Border width", value: menu.iconBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setMenu({ iconBorderWidth: v }) },
+                { label: "Border color", color: menuLook?.iconBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setMenu({ iconBorderColor: c }) },
+              ],
+            },
+          ]}
+        />
+      }
+    >
+      <DropTarget
+        label="logo"
+        hasMedia={!!icon}
+        accept={acceptFor(true)}
+        upload={iconUpload}
+        onRemove={() => setIcon(undefined)}
+        className="absolute inset-0"
+        hintClassName="left-1/2 top-4 -translate-x-1/2"
+        removeClassName="right-3 top-3"
+      />
+    </ItemCard>
+  );
+
+  return children({
+    items: logo,
+    pages: (
     <>
       <PhoneCard
         id="appearance-main-menu"
-        title="Main Menu Appearance"
+        title="Main Menu"
         caption="Member preview · Operators"
         note={
           <>
-            Icon: PNG, JPG, WebP, GIF or AVIF
+            Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s
             <br />
-            Background: same, or MP4/WebM up to {VIDEO_MAX_SECONDS}s
-            <br />
-            Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB each
-            <br />
-            Each keystone&apos;s corners, shadow and dial are set in its Customize tab, the same on every page.
+            Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB
           </>
         }
         status={status}
@@ -158,17 +214,8 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
         actions={actions}
         controls={
           <StyleControls
-            onReset={menuLook ? () => setMenuLook(undefined) : undefined}
+            onReset={menuPageChanged ? () => resetMenu(false) : undefined}
             groups={[
-              {
-                title: "Icon",
-                fields: [
-                  { label: "Shadow", value: menu.iconShadow, unit: "%", ...STYLE_LIMITS.shadow, onChange: (v) => setMenu({ iconShadow: v }) },
-                  { label: "Corner radius", value: menu.iconRadius, unit: "%", ...STYLE_LIMITS.iconRadius, onChange: (v) => setMenu({ iconRadius: v }) },
-                  { label: "Border width", value: menu.iconBorderWidth, unit: "px", ...STYLE_LIMITS.borderWidth, onChange: (v) => setMenu({ iconBorderWidth: v }) },
-                  { label: "Border color", color: menuLook?.iconBorderColor, standard: STYLE_LIMITS.borderColor.standard, onColor: (c) => setMenu({ iconBorderColor: c }) },
-                ],
-              },
               ...pageGroups(menu, { page: MENU_PAGE, ink: LIGHT_INK }, setMenu),
             ]}
           />
@@ -215,13 +262,15 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
 
       <PhoneCard
         id="appearance-my-keystones"
-        title="My Keystones Appearance"
+        title="My Keystones"
         caption="Member preview · My Keystones"
         note={
           <>
             Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s
             <br />
-            Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB each
+            Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB
+            <br />
+            Each keystone&apos;s corners, shadow and dial are set under Items (Keystone artwork), the same on every page.
           </>
         }
         status={status}
@@ -298,5 +347,6 @@ export default function OperatorAppearance({ operator, keystones, onSaved }: { o
         </span>
       </PhoneCard>
     </>
-  );
+    ),
+  });
 }
