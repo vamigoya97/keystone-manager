@@ -30,6 +30,15 @@ const HOLD_MS = 1000;
 /** Checking stays on screen at least this long, so it reads as a step (Victor: "increase time of checking item"). */
 const MIN_CHECK_MS = 3200;
 const DIM = 0.35;
+/** "Aligning…" (the keystone being minted) stays on screen at least this long once sign-in has closed (Victor: 2 s). */
+const MIN_ALIGN_MS = 2000;
+/** How far the artwork shrinks at the end of a hold (Victor: "make the reduction more noticeable"). */
+const HOLD_SCALE = 0.86;
+/** Height of the artwork's hop while it waits for the tap to sign in, px. */
+const BOUNCE_PX = 6;
+
+/** The Privy sign-in sheet is still on screen. */
+const signInOpen = () => typeof document !== "undefined" && !!document.getElementById("privy-modal-content");
 
 type Tick = { x1: number; y1: number; x2: number; y2: number; g: 0 | 1 | 2; rank: number; cw: number };
 
@@ -66,6 +75,7 @@ export default function FineDial({
   stage,
   failedStep,
   message,
+  alignMessage = "Aligning…",
   label,
   radius = 0,
   style,
@@ -78,6 +88,8 @@ export default function FineDial({
   failedStep?: 0 | 1 | 2;
   /** The words on the artwork's bottom edge. */
   message?: string;
+  /** Shown while "Aligning…" is held on screen after the real step has moved on. */
+  alignMessage?: string;
   /** Accessible name when the artwork is a button (sign in, or enter). */
   label: string;
   /** The artwork's corner radius, px, so the ticks follow it. */
@@ -102,15 +114,36 @@ export default function FineDial({
   }, []);
   const ticks = useMemo(() => (size.w ? layout(size.w, size.h, radius) : []), [size.w, size.h, radius]);
 
-  // Hold "aligning" on screen for at least MIN_CHECK_MS.
-  const [shown, setShown] = useState<OrbStage>(stage);
+  // "Checking item…" stays at least MIN_CHECK_MS. After a claim, "Aligning…"
+  // waits for the sign-in sheet to close, then stays at least MIN_ALIGN_MS,
+  // even when the mint is instant or they already held the keystone.
+  const [shown, setShownState] = useState<OrbStage>(stage);
+  const shownRef = useRef<OrbStage>(stage);
+  const setShown = (s: OrbStage) => { shownRef.current = s; setShownState(s); };
   const checkStart = useRef(0);
+  const alignStart = useRef(0);
   useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    const later = (ms: number, fn: () => void) => { t = setTimeout(() => { if (!cancelled) fn(); }, ms); };
+    const stop = () => { cancelled = true; clearTimeout(t); };
+    const was = shownRef.current;
     if (stage === "aligning") { checkStart.current = Date.now(); setShown(stage); return; }
-    const wait = shown === "aligning" ? Math.max(0, MIN_CHECK_MS - (Date.now() - checkStart.current)) : 0;
-    if (!wait) { setShown(stage); return; }
-    const t = setTimeout(() => setShown(stage), wait);
-    return () => clearTimeout(t);
+    if (was === "aligning") {
+      const wait = MIN_CHECK_MS - (Date.now() - checkStart.current);
+      if (wait > 0) { later(wait, () => setShown(stage)); return stop; }
+    }
+    const claiming = was === "ready" || was === "signing" || was === "forging";
+    if ((stage === "forging" || stage === "enter") && claiming && !reduced) {
+      let polls = 0;
+      const go = () => {
+        if (signInOpen() && polls++ < 40) return later(100, go);
+        if (shownRef.current !== "forging") { alignStart.current = Date.now(); setShown("forging"); }
+        if (stage === "enter") later(Math.max(0, MIN_ALIGN_MS - (Date.now() - alignStart.current)), () => setShown("enter"));
+      };
+      go();
+    } else setShown(stage);
+    return stop;
   }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Press and hold.
@@ -140,7 +173,7 @@ export default function FineDial({
     ctl.current?.stop();
     ctl.current = animate(p, 0, { type: "spring", visualDuration: 0.3, bounce: 0 });
   };
-  const press = useTransform(p, [0, 1], [1, 0.97]);
+  const press = useTransform(p, [0, 1], [1, HOLD_SCALE]);
 
   const lit = [
     ["ready", "signing", "forging", "enter", "vault"].includes(shown) && failedStep !== 0,
@@ -150,9 +183,22 @@ export default function FineDial({
   const running = shown === "aligning" ? 0 : shown === "signing" ? 1 : shown === "forging" ? 2 : -1;
   const tapNow = shown === "ready" || shown === "enter";
   const breathe = tapNow && !reduced && hv === 0;
+  // Tap to sign in: the artwork hops lightly, inviting the tap.
+  const bounce = shown === "ready" && !failed && !reduced;
 
   return (
-    <motion.div className="relative mx-auto" style={{ ...style, scale: press }} animate={opening && !reduced ? { scale: 1.06, opacity: 0.6 } : undefined} transition={{ duration: 0.38, ease: [0.4, 0, 0.2, 1] }}>
+    <motion.div
+      className="relative mx-auto"
+      style={{ ...style, scale: press }}
+      animate={
+        opening && !reduced
+          ? { scale: 1.06, opacity: 0.6, y: 0 }
+          : bounce
+            ? { y: [0, -BOUNCE_PX, 0, -BOUNCE_PX * 0.35, 0], transition: { duration: 0.9, times: [0, 0.3, 0.6, 0.8, 1], ease: "easeInOut", repeat: Infinity, repeatDelay: 1.1 } }
+            : { y: 0 }
+      }
+      transition={{ duration: 0.38, ease: [0.4, 0, 0.2, 1] }}
+    >
       <div ref={box}>{children}</div>
       <motion.svg
         aria-hidden="true"
@@ -178,7 +224,7 @@ export default function FineDial({
       </motion.svg>
       {/* Wording only, on the artwork's bottom edge. The role="status" line in PlateClaim announces it. */}
       <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 text-center text-[13px] font-medium leading-snug" style={{ top: size.h + GAP + LEN + 4, color: failed ? "#F0A595" : "#FFFFFF" }}>
-        {message}
+        {shown === "forging" && stage !== "forging" && !failed ? alignMessage : message}
       </p>
       {shown === "ready" && (
         <button type="button" onClick={onActivate} aria-label={label}
