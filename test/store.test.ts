@@ -87,13 +87,13 @@ function suite(name: string, getStore: () => Promise<Store>, cleanup: () => Prom
     test("updateKeystone: changes stick, nested data round-trips, unknown slug throws", async () => {
       const updated = await s.updateKeystone("t-alpha", (e) => {
         e.description = "Updated";
-        e.theme = { claim: { alerts: { secure: "Claim it" } } };
+        e.theme = { claim: { alerts: { color: "#112233" } } };
         e.gallery.push({ src: "https://example.com/a.jpg", alt: "A", width: 4, height: 5 });
       });
       assert.equal(updated.description, "Updated");
       const back = await s.getKeystone("t-alpha");
       assert.equal(back?.description, "Updated");
-      assert.equal(back?.theme?.claim?.alerts?.secure, "Claim it");
+      assert.equal(back?.theme?.claim?.alerts?.color, "#112233");
       assert.equal(back?.gallery.length, 1);
       await assert.rejects(s.updateKeystone("t-missing", () => {}), /not found/);
     });

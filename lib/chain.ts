@@ -39,6 +39,12 @@ const MINT_GAS = BigInt(120_000);
  * By default a failed read counts as zero; with `strict`, network errors
  * are thrown so callers can tell "holds nothing" from "couldn't check".
  */
+/** The first of these wallets that holds the keystone, if any. */
+export async function holdingWallet(token: TokenConfig, wallets: string[]): Promise<string | undefined> {
+  for (const w of wallets) if (await holdsToken(token, [w])) return w.toLowerCase();
+  return undefined;
+}
+
 export async function holdsToken(
   token: TokenConfig,
   wallets: string[],

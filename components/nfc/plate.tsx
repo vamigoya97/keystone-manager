@@ -288,7 +288,7 @@ export function PlateClaim({
   else if (enterable) statusText = `${t.enterButton}: slide the orb to the right.`;
   else if (vaulting) statusText = t.vault;
   else if (status === "revoked") statusText = "Your access to this keystone was revoked.";
-  else if (access === "failed") statusText = `${t.failedCustom || error || t.failed} Hold your phone to the item again.`;
+  else if (access === "failed") statusText = `${error || t.failed}. Hold your phone to the item again.`;
   else if (phase === "error") statusText = `${error ?? "Forging didn't finish."} Tap the orb to retry.`;
   else if (ready) statusText = "Aligned. Tap the orb to secure this keystone and open the vault.";
   else if (status === "holder") statusText = "You hold this keystone.";
@@ -299,14 +299,15 @@ export function PlateClaim({
   let archText: string | undefined;
   if (access === "verifying") archText = t.verifying;
   else if (loggingIn) archText = t.login;
-  else if (enterable) archText = "Press and hold the arch to enter the vault.";
+  // A word or two: the plate under the arch has two short lines.
+  else if (enterable) archText = "Hold to enter";
   else if (vaulting) archText = t.vault;
-  else if (status === "revoked") archText = "Your access to this keystone was revoked.";
-  else if (access === "failed") archText = `${t.failedCustom || error || t.failed} Hold your phone to the item again.`;
-  else if (phase === "error") archText = `${error ?? "Forging didn't finish."} Tap the keystone to retry.`;
-  else if (ready) archText = "Tap the keystone to secure it.";
-  else if (status === "holder") archText = "You hold this keystone.";
-  else if (access === null) archText = "Hold your phone to the item.";
+  else if (status === "revoked") archText = "Revoked";
+  else if (access === "failed") archText = "Tap again";
+  else if (phase === "error") archText = "Tap to retry";
+  else if (ready) archText = "Tap keystone";
+  else if (status === "holder") archText = "Yours";
+  else if (access === null) archText = "Tap item";
 
   const reducedMotion = useReducedMotion();
   const aligning = access === "verifying" || (access === "chip" && status === "loading" && !vaulting);

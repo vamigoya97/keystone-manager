@@ -328,18 +328,10 @@ export interface ClaimStyle {
   /** The description under the artwork. */
   text?: { size?: number; color?: string; align?: "left" | "center" };
   /**
-   * Claim wording and alert colors. Empty → standard copy. The slide button's
-   * four steps: aligning (keystone tapped), secure (slide), login (signing
-   * in), vault (forging; the vault opens on its own).
+   * Alert colors. The claim wording is fixed (lib/theme.ts DEFAULT_COPY):
+   * operators can't change it, and wording saved before that is ignored.
    */
   alerts?: {
-    aligning?: string;
-    secure?: string;
-    login?: string;
-    vault?: string;
-    hintForge?: string;
-    hintSecure?: string;
-    failed?: string;
     color?: string;
     background?: string;
   };
@@ -357,12 +349,21 @@ export interface Member {
   /** Wallet the pass was minted to (lowercase). */
   address: string;
   privyUserId: string;
-  /** Chip that authorized the claim. One wallet per chip. */
+  /** Chip that authorized the claim. One wallet per chip. `unlinked:<address>` when no chip is known (see unlinkedChip). */
   chipId: string;
   claimedAt: string;
   txHash?: string;
   revoked?: boolean;
 }
+
+/**
+ * Chip id for a member found holding the keystone without a claim record (an
+ * operator released them before Release burned, or the token was transferred
+ * to them). Unique per wallet, so it fits the one-wallet-per-chip rule; their
+ * next tap links the real chip.
+ */
+export const unlinkedChip = (address: string) => `unlinked:${address.toLowerCase()}`;
+export const chipLinked = (chipId: string) => !chipId.startsWith("unlinked:");
 
 export type KeystonePhase = "upcoming" | "live" | "past";
 

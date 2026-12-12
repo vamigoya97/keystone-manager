@@ -1,5 +1,5 @@
 import { getUser, handleAuthError } from "@/lib/auth";
-import { checkAccess, findUserMember } from "@/lib/access";
+import { checkAccess, listHolder } from "@/lib/access";
 import { memberVault } from "@/lib/drops";
 import { resolveGallery } from "@/lib/pinata/private";
 import { getMemberKeystone } from "@/lib/store";
@@ -21,7 +21,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     const access = await checkAccess(exp, user);
     if (!access.holder) return Response.json(access);
 
-    const member = exp.drops?.length ? await findUserMember(exp.slug, user) : undefined;
+    // Also saves a record for a holder the console doesn't list yet.
+    const member = await listHolder(exp, user).catch((err) => {
+      console.error("Couldn't save a record for an unlisted holder:", err);
+      return undefined;
+    });
     const wallets = member ? [...user.wallets, member.address] : user.wallets;
     const { gallery, drops } = memberVault(exp, wallets);
     // When they claimed: drops from before then aren't new to them.

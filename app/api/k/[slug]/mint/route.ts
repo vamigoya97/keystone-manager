@@ -1,5 +1,6 @@
 import type { Address } from "viem";
 import { getUser, handleAuthError } from "@/lib/auth";
+import { chipLinked } from "@/lib/keystones";
 import { checkAccess } from "@/lib/access";
 import { mintTo } from "@/lib/chain";
 import { keystoneSigner } from "@/lib/signer";
@@ -61,7 +62,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
           slug,
           address: existing?.address ?? address,
           privyUserId: user.userId,
-          chipId: existing?.chipId ?? tap.chipId,
+          // A record saved without a chip (see listHolder) takes the one they just tapped.
+          chipId: existing && chipLinked(existing.chipId) ? existing.chipId : tap.chipId,
           claimedAt: existing?.claimedAt ?? new Date().toISOString(),
         };
 

@@ -26,23 +26,19 @@ export const CLAIM_LIMITS = {
   dim: { min: 0, max: 100 },
   x: { min: -40, max: 40 },
   y: { min: -35, max: 35 },
-  alertChars: 80,
-  /** Slide button labels (secure, login, vault) sit on one line in the button. */
-  labelChars: 32,
 };
 
 /**
- * Standard wording for the claim's four steps, each shown beside the orb:
- * i tap the keystone (the chip is read: aligning), ii tap the orb to secure, iii log
- * in (only when signed out), iv the keystone is forged and the vault opens on
- * its own, automatically.
+ * The claim's wording, the same for every keystone (operators can't change it):
+ * a word or two, to fit the two short lines under the arch. i the chip is read
+ * (aligning), ii tap to secure, iii sign in (only when signed out), iv forging.
  */
 const DEFAULT_COPY = {
-  aligning: "Aligning keystone…",
-  failed: "This keystone couldn't be aligned.",
+  aligning: "Aligning…",
+  failed: "Not aligned",
   secure: "Secure keystone",
   login: "Signing in…",
-  vault: "Opening the vault…",
+  vault: "Forging…",
 };
 
 /** The claim screen's styling with defaults filled in. */
@@ -74,22 +70,18 @@ type Named = Pick<Keystone, "name" | "description" | "theme">;
 /** The operator's media and styling plus the standard wording for the member screens. */
 export function resolveTheme(exp: Named) {
   const t: KeystoneTheme = exp.theme ?? {};
-  const alerts = t.claim?.alerts ?? {};
   return {
     background: { media: t.background?.media },
     claim: {
       style: claimStyle(t.claim),
-      verifying: alerts.aligning || DEFAULT_COPY.aligning,
+      verifying: DEFAULT_COPY.aligning,
       failed: DEFAULT_COPY.failed,
-      /** The operator's own "not aligned" message, shown instead of the server's reason. */
-      failedCustom: alerts.failed,
-      // The orb control through the four steps: i verifying (above), then these three.
-      /** ii Aligned: tap the orb to secure. */
-      claimButton: alerts.secure || DEFAULT_COPY.secure,
+      /** ii Aligned: tap to secure (the control's accessible name). */
+      claimButton: DEFAULT_COPY.secure,
       /** iii While Privy sign-in is open (skipped when already signed in). */
-      login: alerts.login || DEFAULT_COPY.login,
-      /** iv While forging, until the vault opens on its own. */
-      vault: alerts.vault || DEFAULT_COPY.vault,
+      login: DEFAULT_COPY.login,
+      /** iv While forging, until the vault can be entered. */
+      vault: DEFAULT_COPY.vault,
       enterButton: "Enter the vault",
     },
     gallery: {
@@ -116,10 +108,6 @@ const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) 
 const num = (v: unknown, { min, max }: { min: number; max: number }) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : undefined;
 const oneOf = <T extends string>(v: unknown, options: readonly T[]) => (options.includes(v as T) ? (v as T) : undefined);
-// Short plain text: trimmed, single line, no control characters.
-// eslint-disable-next-line no-control-regex
-const copy = (v: unknown, max: number = CLAIM_LIMITS.alertChars) =>
-  typeof v === "string" ? v.replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, max) || undefined : undefined;
 
 /** Drops undefined fields, and the object itself when nothing is left. */
 function compact<T extends object>(o: T): T | undefined {
@@ -147,14 +135,8 @@ function claim(v: unknown): ClaimStyle | undefined {
       shadow: typeof c.artwork?.shadow === "boolean" ? (c.artwork.shadow ? 50 : 0) : num(c.artwork?.shadow, L.shadow),
     }),
     text: compact({ size: num(c.text?.size, L.textSize), color: hex(c.text?.color), align: oneOf(c.text?.align, ["left", "center"] as const) }),
+    // Colors only: the wording is fixed, and any saved before is dropped on the next save.
     alerts: compact({
-      aligning: copy(c.alerts?.aligning),
-      secure: copy(c.alerts?.secure, L.labelChars),
-      login: copy(c.alerts?.login, L.labelChars),
-      vault: copy(c.alerts?.vault, L.labelChars),
-      hintForge: copy(c.alerts?.hintForge),
-      hintSecure: copy(c.alerts?.hintSecure),
-      failed: copy(c.alerts?.failed),
       color: hex(c.alerts?.color),
       background: hex(c.alerts?.background),
     }),

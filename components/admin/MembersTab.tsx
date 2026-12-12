@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Member } from "@/lib/keystones";
+import { chipLinked, type Member } from "@/lib/keystones";
 import type { Detail } from "./AdminApp";
 import { ExternalLinkIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -48,8 +48,8 @@ export default function MembersTab({
       action === "release" &&
       !confirm(
         burns
-          ? `Release chip ${m.chipId}? Their keystone is burned on chain (the operator wallet pays gas), the record is deleted, and the chip can be claimed by a new wallet.`
-          : `Release chip ${m.chipId}? The record is deleted and the chip can be claimed by a new wallet.`
+          ? `Release ${chipLinked(m.chipId) ? `chip ${m.chipId}` : shortAddr(m.address)}? Their keystone is burned on chain (the operator wallet pays gas), the record is deleted, and the chip can be claimed by a new wallet.`
+          : `Release ${chipLinked(m.chipId) ? `chip ${m.chipId}` : shortAddr(m.address)}? The record is deleted and the chip can be claimed by a new wallet.`
       )
     )
       return;
@@ -130,7 +130,9 @@ export default function MembersTab({
                       {copied === m.address ? "Copied" : shortAddr(m.address)}
                     </button>
                   </TableCell>
-                  <TableCell className="font-mono text-muted-foreground">{m.chipId}</TableCell>
+                  <TableCell className="font-mono text-muted-foreground">
+                    {chipLinked(m.chipId) ? m.chipId : <span className="font-sans" title="Holds the keystone, but no claim record named a chip. Their next tap links it.">No chip linked</span>}
+                  </TableCell>
                   <TableCell className="text-muted-foreground">
                     {new Date(m.claimedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                     {m.txHash && explorer && (

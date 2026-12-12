@@ -14,7 +14,7 @@ import type { OrbStage } from "./KeystoneOrb";
  *   ready    → the keystone hovers above its gap: tap it to secure (or retry)
  *   signing  → the keystone dims while sign-in is open
  *   forging  → the keystone drops and locks; light runs down from the crown
- *   enter    → the doorway darkens: press and hold it for 1 s, an iris of light opens, then the vault
+ *   enter    → the doorway darkens: press and hold it for 1 s; the arch grows and light fills the doorway, then the vault
  *
  * Monochrome frosted stones with a white border each, piers included, on a
  * plate of the same glass as the Privy sheet (app/globals.css), so it reads
@@ -31,7 +31,11 @@ const T = 24; // stone depth
 const PIER = 30; // springline to ground
 const HOLD_MS = 1000;
 /** The keystone always takes this long to seat after sign-in, however fast the server answers. */
-const SEAT_MS = 1500;
+const SEAT_MS = 3200;
+/** How far the arch grows while held, and the fixed plate that leaves room for it (the plate never changes size). */
+const GROW = 1.25;
+const PLATE_W = 168;
+const TEXT_H = 32; // two lines
 
 type Pt = [number, number];
 const intrados = (t: number): Pt => {
@@ -113,7 +117,9 @@ export default function ArchClaim({
   const p = useMotionValue(0);
   const ctl = useRef<ReturnType<typeof animate> | null>(null);
   const done = useRef(false);
-  const iris = useTransform(p, [0, 1], [0, S * 1.9]);
+  // Holding grows the arch from its base and fills the doorway with light.
+  const grow = useTransform(p, [0, 1], [1, GROW]);
+  const light = useTransform(p, [0, 1], [0, 0.9]);
   useEffect(() => {
     if (stage === "enter") return;
     ctl.current?.stop();
@@ -142,13 +148,12 @@ export default function ArchClaim({
   const keyFill = stage === "ready" || placed ? STONE.key : STONE.fill;
 
   return (
-    <div className="pointer-events-auto flex flex-col items-center rounded-[24px] px-4 pb-3 pt-4" style={{ ...GLASS, minWidth: Math.max(WIDTH + 32, 168) }}>
+    <div className="pointer-events-auto flex flex-col items-center rounded-[24px] px-4 pb-3 pt-4" style={{ ...GLASS, width: PLATE_W }}>
+      {/* Fixed room for the arch at full growth, so the plate keeps one size from tap to vault. */}
+      <div className="flex items-end justify-center" style={{ width: WIDTH * GROW, height: VB.h * PX * GROW }}>
       <motion.div
         className="relative"
-        style={{ width: WIDTH, height: VB.h * PX }}
-        initial={false}
-        animate={{ scale: opening && !reduced ? 1.1 : 1 }}
-        transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
+        style={{ width: WIDTH, height: VB.h * PX, scale: grow, transformOrigin: "50% 100%" }}
       >
         <svg viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`} className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
           <defs>
@@ -157,10 +162,10 @@ export default function ArchClaim({
             </clipPath>
           </defs>
 
-          {/* The doorway: darkens once the vault can be entered; the hold opens an iris of light. */}
+          {/* The doorway: darkens once the vault can be entered; holding fills it with light. */}
           <g clipPath="url(#ks-arch-open)">
             <motion.rect x={-S} y={-S} width={S * 2} height={S + PIER} fill="#000" initial={false} animate={{ opacity: stage === "enter" ? 0.62 : 0 }} transition={reduced ? instant : { duration: 0.5 }} />
-            {stage === "enter" && <motion.circle cx={0} cy={(PIER - S) / 2 + 6} fill="#FFFFFF" fillOpacity={0.92} style={{ r: iris }} />}
+            {stage === "enter" && <motion.rect x={-S} y={-S} width={S * 2} height={S + PIER} fill="#FFFFFF" style={{ opacity: opening ? 0.95 : light }} />}
           </g>
 
           {/* Every stone but the keystone: loose before the tap, dropping in from the springers up while aligning. */}
@@ -238,14 +243,14 @@ export default function ArchClaim({
               if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); start(); }
             }}
             onKeyUp={(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") cancel(); }}
-            whileTap={reduced ? undefined : { scale: 0.97 }}
             className="absolute inset-0 touch-none select-none rounded-t-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           />
         )}
       </motion.div>
+      </div>
 
       {/* Right below the arch. The role="status" line in PlateClaim announces it, so this copy is hidden from screen readers. */}
-      <p aria-hidden="true" className="mt-2 min-h-[28px] max-w-[200px] text-center text-[11.5px] leading-snug" style={{ color: failed ? "#F0A595" : "rgb(255 255 255 / 0.78)", fontWeight: failed ? 500 : 400 }}>
+      <p aria-hidden="true" className="mt-2 line-clamp-2 w-full overflow-hidden text-center text-[11.5px] leading-snug" style={{ height: TEXT_H,  color: failed ? "#F0A595" : "rgb(255 255 255 / 0.78)", fontWeight: failed ? 500 : 400 }}>
         {seating ? seatingMessage ?? message : message}
       </p>
     </div>

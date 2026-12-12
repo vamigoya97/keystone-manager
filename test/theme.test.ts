@@ -39,3 +39,11 @@ test("drop vault look: kept within limits, junk dropped, nothing valid is undefi
   assert.equal(sanitizeVaultLook({ backgroundColor: "black" }), undefined);
   assert.equal(sanitizeVaultLook(null), undefined);
 });
+
+test("claim wording is fixed: saved wording is dropped and ignored, alert colors stay", async () => {
+  const { sanitizeTheme, resolveTheme } = await import("../lib/theme");
+  const saved = sanitizeTheme({ claim: { alerts: { secure: "Claim it", vault: "Wait", color: "#abcdef" } } });
+  assert.deepEqual(saved.claim?.alerts, { color: "#ABCDEF" });
+  const old = { name: "K", description: "", theme: { claim: { alerts: { vault: "Wait" } } } } as any;
+  assert.equal(resolveTheme(old).claim.vault, "Forging…");
+});
