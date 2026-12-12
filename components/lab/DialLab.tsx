@@ -42,7 +42,7 @@ export default function DialLab({ keystone, options, items }: { keystone: Public
   const router = useRouter();
   const [run, setRun] = useState(0);
   // The ring look used by the flow and every state; Ring versions shows them all.
-  const [look, setLook] = useState<RingLook>("keyline");
+  const [look, setLook] = useState<RingLook>("hugHalo");
   const looks = Object.keys(RING_LOOKS) as RingLook[];
   return (
     <main className="min-h-screen bg-surface px-6 py-8 sm:px-10">

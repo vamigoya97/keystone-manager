@@ -18,8 +18,8 @@ import type { OrbStage } from "./KeystoneOrb";
  *   enter    → the ring lit: hold the artwork; it fills clockwise as you hold
  *   failed   → the ring red
  *
- * Rules (Victor, 2026-12-11/12): the ring 2 px off the artwork's edge, no
- * segments, no glow, nothing beyond it; wording only, no chips or panels.
+ * Rules (Victor, 2026-12-11/12): the ring hugs the artwork's edge with a faint
+ * white halo, no segments; wording only, no chips or panels.
  * Under reduced motion nothing loops and one press enters.
  */
 
@@ -29,12 +29,13 @@ const GAP = 4; // px between the artwork's edge and the ring's centre line
 export const RING_LOOKS = {
   plain: { name: "Plain", note: "1.6 px white line", line: 1.6, color: "#FFFFFF" },
   shadow: { name: "Soft shadow", note: "White line, a soft dark shadow under it", line: 1.6, color: "#FFFFFF", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.6))" },
-  keyline: { name: "Dark keyline", note: "White line on a wider dark band (live)", line: 1.6, color: "#FFFFFF", under: { width: 4.5, color: "rgb(0 0 0 / 0.38)" } },
+  keyline: { name: "Dark keyline", note: "White line on a wider dark band", line: 1.6, color: "#FFFFFF", under: { width: 4.5, color: "rgb(0 0 0 / 0.38)" } },
   bold: { name: "Bold + shadow", note: "2.4 px white line, soft shadow", line: 2.4, color: "#FFFFFF", filter: "drop-shadow(0 1px 3px rgb(0 0 0 / 0.55))" },
   halo: { name: "Light halo", note: "White line with a faint white halo", line: 1.8, color: "#FFFFFF", filter: "drop-shadow(0 0 3px rgb(255 255 255 / 0.75)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.35))" },
   warm: { name: "Warm gold", note: "2 px pale gold line, soft shadow", line: 2, color: "#F4D6A0", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.55))" },
   ice: { name: "Ice blue", note: "2 px pale blue line, soft shadow", line: 2, color: "#BFE3FF", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.55))" },
-} as const satisfies Record<string, { name: string; note: string; line: number; color: string; filter?: string; under?: { width: number; color: string } }>;
+  hugHalo: { name: "Hug + light halo", note: "1 px line on the artwork's edge, faint white halo, as on My Keystones (live)", line: 1, color: "rgb(255 255 255 / 0.8)", gap: 0.5, filter: "drop-shadow(0 0 3px rgb(255 255 255 / 0.6))" },
+} as const satisfies Record<string, { name: string; note: string; line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string } }>;
 export type RingLook = keyof typeof RING_LOOKS;
 const LEN = GAP; // room the ring takes beyond the artwork, for the wording below
 const HOLD_MS = 1000;
@@ -49,10 +50,10 @@ const HOLD_SCALE = 0.86;
 /** The Privy sign-in sheet is still on screen. */
 const signInOpen = () => typeof document !== "undefined" && !!document.getElementById("privy-modal-content");
 
-/** A rounded rect GAP outside the artwork, starting at top centre, clockwise. */
-function ring(w: number, h: number, radius: number): string {
-  const r = Math.min(radius + GAP, (w + 2 * GAP) / 2, (h + 2 * GAP) / 2);
-  const x0 = -GAP, y0 = -GAP, x1 = w + GAP, y1 = h + GAP;
+/** A rounded rect `gap` outside the artwork, starting at top centre, clockwise. */
+function ring(w: number, h: number, radius: number, gap = GAP): string {
+  const r = Math.min(radius + gap, (w + 2 * gap) / 2, (h + 2 * gap) / 2);
+  const x0 = -gap, y0 = -gap, x1 = w + gap, y1 = h + gap;
   return `M ${w / 2} ${y0} H ${x1 - r} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} V ${y1 - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y1} H ${x0 + r} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} V ${y0 + r} A ${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
 }
 
@@ -61,7 +62,7 @@ export default function Dial({
   failedStep,
   message,
   alignMessage = "Aligning…",
-  look = "keyline",
+  look = "hugHalo",
   label,
   radius = 0,
   style,
@@ -76,7 +77,7 @@ export default function Dial({
   message?: string;
   /** Shown while "Aligning…" is held on screen after the real step has moved on. */
   alignMessage?: string;
-  /** How the ring is drawn (RING_LOOKS); the live claim screen uses "keyline". */
+  /** How the ring is drawn (RING_LOOKS); the live claim screen uses "hugHalo". */
   look?: RingLook;
   /** Accessible name when the artwork is a button (sign in, or enter). */
   label: string;
@@ -100,7 +101,8 @@ export default function Dial({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const d = useMemo(() => (size.w ? ring(size.w, size.h, radius) : ""), [size.w, size.h, radius]);
+  const gap: number = (RING_LOOKS[look] as { gap?: number }).gap ?? GAP;
+  const d = useMemo(() => (size.w ? ring(size.w, size.h, radius, gap) : ""), [size.w, size.h, radius, gap]);
 
   // "Checking item…" stays at least MIN_CHECK_MS. After a claim, "Aligning…"
   // waits for the sign-in sheet to close, then stays at least MIN_ALIGN_MS,
@@ -163,7 +165,7 @@ export default function Dial({
   };
   const press = useTransform(p, [0, 1], [1, HOLD_SCALE]);
 
-  const L: { line: number; color: string; filter?: string; under?: { width: number; color: string } } = RING_LOOKS[look];
+  const L: { line: number; color: string; gap?: number; filter?: string; under?: { width: number; color: string } } = RING_LOOKS[look];
   const waiting = shown === "aligning" || shown === "signing" || shown === "forging";
   const tapNow = shown === "ready" || shown === "enter";
   const breathe = tapNow && !reduced && hv === 0;
@@ -213,7 +215,7 @@ export default function Dial({
         )}
       </motion.svg>
       {/* Wording only, on the artwork's bottom edge. The role="status" line in PlateClaim announces it. */}
-      <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 text-center text-[13px] font-medium leading-snug" style={{ top: size.h + GAP + LEN + 4, color: failed ? "#F0A595" : "#FFFFFF" }}>
+      <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 text-center text-[13px] font-medium leading-snug" style={{ top: size.h + gap + LEN + 4, color: failed ? "#F0A595" : "#FFFFFF" }}>
         {shown === "forging" && stage !== "forging" && !failed ? alignMessage : message}
       </p>
       {shown === "ready" && (
