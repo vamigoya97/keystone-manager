@@ -14,7 +14,7 @@ import type { MemberKeystone } from "./member";
 import TokenCard from "./TokenCard";
 import KeystoneOrb, { OrbSlider, type OrbStage } from "./KeystoneOrb";
 import ArchClaim from "./ArchClaim";
-import FineDial from "./FineDial";
+import Dial from "./Dial";
 import QrCode from "./QrCode";
 import RichText from "./RichText";
 import MemberBackground from "./MemberBackground";
@@ -259,7 +259,7 @@ export function PlateClaim({
    * press when the diamond is tapped.
    */
   motion?: boolean;
-  /** The claim control: the Fine dial (live, components/nfc/FineDial.tsx); the Frost arch and the earlier orb stay in the lab to compare. */
+  /** The claim control: the Dial (live, components/nfc/Dial.tsx); the Frost arch and the earlier orb stay in the lab to compare. */
   control?: "orb" | "arch" | "dial";
 }) {
   const [press, setPress] = useState(0);
@@ -310,7 +310,7 @@ export function PlateClaim({
   else if (status === "holder") archText = "Yours";
   else if (access === null) archText = "Tap item";
 
-  // Fine dial trial: Victor's wording, on the artwork's bottom edge.
+  // Dial trial: Victor's wording, on the artwork's bottom edge.
   const dialFailedStep: 0 | 2 | undefined = access === "failed" || status === "revoked" ? 0 : phase === "error" ? 2 : undefined;
   let dialText: string | undefined;
   if (access === "verifying") dialText = "Checking item…";
@@ -372,7 +372,7 @@ export function PlateClaim({
           >
             {/* Customize → Keystone: width, corners, border and shadow. Standard is full width and flat. */}
             {control === "dial" ? (
-              <FineDial
+              <Dial
                 stage={orbStage}
                 failedStep={dialFailedStep}
                 message={dialText}
@@ -383,7 +383,7 @@ export function PlateClaim({
                 onEnter={onEnter}
               >
                 <div className="overflow-hidden" style={{ ...artworkFrame, width: "100%", translate: undefined }}>{artworkContent}</div>
-              </FineDial>
+              </Dial>
             ) : (
               <div className="mx-auto overflow-hidden" style={artworkFrame}>{artworkContent}</div>
             )}

@@ -6,11 +6,11 @@ import { resolveGallery } from "@/lib/pinata/private";
 import { memberItem } from "@/lib/gallery";
 import DialLab from "@/components/lab/DialLab";
 
-export const metadata: Metadata = { title: "Lab · Fine dial" };
+export const metadata: Metadata = { title: "Lab · Dial" };
 export const dynamic = "force-dynamic";
 
 /**
- * Design lab (development only): the Fine dial claim control (components/nfc/FineDial.tsx)
+ * Design lab (development only): the Dial claim control (components/nfc/Dial.tsx)
  * on the real claim screen, with a real keystone, in every claim state and as a playable flow.
  */
 export default async function DialLabPage({ searchParams }: { searchParams: Promise<{ k?: string }> }) {

@@ -5,27 +5,27 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 
 import type { OrbStage } from "./KeystoneOrb";
 
 /**
- * Fine dial (design lab trial; research doc, Track A, A-R2 "Ring"): 96 hairline
- * ticks hugging the keystone's artwork in three clockwise groups, one per real
- * step: item checked, signed in, keystone aligned (minted). The artwork itself
- * is the button: tap it to sign in, hold it to enter. One plain line of wording
+ * Dial (research doc, Track A, A-R2 "Ring"): one continuous line of light
+ * around the keystone's artwork, no ticks or segments. The artwork itself is
+ * the button: tap it to sign in, hold it to enter. One plain line of wording
  * sits on the artwork's bottom edge. PlateClaim shows it with control="dial".
  *
- *   idle     → every tick dim (no tap yet, or the tap failed)
- *   aligning → the whole ring lit, a brighter wave circling it, while the chip is checked
- *   ready    → the whole ring lit and breathing: tap the artwork
- *   signing  → the whole ring lit, the wave circling, while sign-in is open
- *   forging  → the whole ring lit, the wave circling, while the keystone is minted
- *   enter    → every tick lit: hold the artwork; ticks light clockwise as you hold
+ *   idle     → the ring dim (no tap yet)
+ *   aligning → the ring lit, a brighter wave circling it, while the chip is checked
+ *   ready    → the ring lit and breathing: tap the artwork
+ *   signing  → the ring lit, the wave circling, while sign-in is open
+ *   forging  → the ring lit, the wave circling, while the keystone is minted
+ *   enter    → the ring lit: hold the artwork; it fills clockwise as you hold
+ *   failed   → the ring red
  *
- * Rules (Victor, 2026-12-11): ticks 2 px off the artwork's edge, about 5 px
- * long, no glow, nothing beyond them; wording only, no chips or panels.
+ * Rules (Victor, 2026-12-11/12): the ring 2 px off the artwork's edge, no
+ * segments, no glow, nothing beyond it; wording only, no chips or panels.
  * Under reduced motion nothing loops and one press enters.
  */
 
-const COUNT = 96;
-const GAP = 2; // px between the artwork's edge and the ticks
-const LEN = 5; // tick length, px
+const GAP = 4; // px between the artwork's edge and the ring's centre line
+const LINE = 1.6; // ring thickness, px
+const LEN = GAP; // room the ring takes beyond the artwork, for the wording below
 const HOLD_MS = 1000;
 /** Checking stays on screen at least this long, so it reads as a step (Victor: "increase time of checking item"). */
 const MIN_CHECK_MS = 3200;
@@ -40,38 +40,14 @@ const BOUNCE_PX = 6;
 /** The Privy sign-in sheet is still on screen. */
 const signInOpen = () => typeof document !== "undefined" && !!document.getElementById("privy-modal-content");
 
-type Tick = { x1: number; y1: number; x2: number; y2: number; g: 0 | 1 | 2; rank: number; cw: number };
-
-/** Ticks along a rounded rect of the artwork's size, starting at top centre, clockwise. */
-function layout(w: number, h: number, radius: number): Tick[] {
-  const r = Math.min(radius + GAP, w / 2, h / 2);
+/** A rounded rect GAP outside the artwork, starting at top centre, clockwise. */
+function ring(w: number, h: number, radius: number): string {
+  const r = Math.min(radius + GAP, (w + 2 * GAP) / 2, (h + 2 * GAP) / 2);
   const x0 = -GAP, y0 = -GAP, x1 = w + GAP, y1 = h + GAP;
-  const sw = x1 - x0 - 2 * r, sh = y1 - y0 - 2 * r, q = (Math.PI * r) / 2;
-  const segs: [number, (u: number) => [number, number, number, number]][] = [
-    [sw / 2, (u) => [(x0 + x1) / 2 + u, y0, 0, -1]],
-    [q, (u) => { const a = -Math.PI / 2 + u / r; return [x1 - r + r * Math.cos(a), y0 + r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-    [sh, (u) => [x1, y0 + r + u, 1, 0]],
-    [q, (u) => { const a = u / r; return [x1 - r + r * Math.cos(a), y1 - r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-    [sw, (u) => [x1 - r - u, y1, 0, 1]],
-    [q, (u) => { const a = Math.PI / 2 + u / r; return [x0 + r + r * Math.cos(a), y1 - r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-    [sh, (u) => [x0, y1 - r - u, -1, 0]],
-    [q, (u) => { const a = Math.PI + u / r; return [x0 + r + r * Math.cos(a), y0 + r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-    [sw / 2, (u) => [x0 + r + u, y0, 0, -1]],
-  ];
-  const per = segs.reduce((a, [l]) => a + l, 0);
-  const at = (d: number) => { let left = d; for (const [l, f] of segs) { if (left <= l) return f(left); left -= l; } return segs[0][1](0); };
-  const third = COUNT / 3;
-  return Array.from({ length: COUNT }, (_, k) => k)
-    // A gap between groups: drop the first and last tick of each third.
-    .filter((k) => k % third !== 0 && k % third !== third - 1)
-    .map((k) => {
-      const [x, y, nx, ny] = at((k / COUNT) * per);
-      const g = Math.min(2, Math.floor(k / third)) as 0 | 1 | 2;
-      return { x1: x, y1: y, x2: x + nx * LEN, y2: y + ny * LEN, g, rank: ((k % third) - 1) / (third - 3), cw: k / COUNT };
-    });
+  return `M ${w / 2} ${y0} H ${x1 - r} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} V ${y1 - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y1} H ${x0 + r} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} V ${y0 + r} A ${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
 }
 
-export default function FineDial({
+export default function Dial({
   stage,
   failedStep,
   message,
@@ -84,7 +60,7 @@ export default function FineDial({
   children,
 }: {
   stage: OrbStage;
-  /** Which step failed, if one did: 0 the item (tap failed or revoked), 2 the keystone (forging failed). That group turns red and `message` says what to do. */
+  /** Which step failed, if one did: 0 the item (tap failed or revoked), 2 the keystone (forging failed). The ring turns red and `message` says what to do. */
   failedStep?: 0 | 1 | 2;
   /** The words on the artwork's bottom edge. */
   message?: string;
@@ -92,7 +68,7 @@ export default function FineDial({
   alignMessage?: string;
   /** Accessible name when the artwork is a button (sign in, or enter). */
   label: string;
-  /** The artwork's corner radius, px, so the ticks follow it. */
+  /** The artwork's corner radius, px, so the ring follows it. */
   radius?: number;
   /** Width and position of the artwork frame (Customize → Keystone). */
   style?: CSSProperties;
@@ -112,7 +88,7 @@ export default function FineDial({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const ticks = useMemo(() => (size.w ? layout(size.w, size.h, radius) : []), [size.w, size.h, radius]);
+  const d = useMemo(() => (size.w ? ring(size.w, size.h, radius) : ""), [size.w, size.h, radius]);
 
   // "Checking item…" stays at least MIN_CHECK_MS. After a claim, "Aligning…"
   // waits for the sign-in sheet to close, then stays at least MIN_ALIGN_MS,
@@ -175,12 +151,7 @@ export default function FineDial({
   };
   const press = useTransform(p, [0, 1], [1, HOLD_SCALE]);
 
-  const lit = [
-    ["ready", "signing", "forging", "enter", "vault"].includes(shown) && failedStep !== 0,
-    ["forging", "enter", "vault"].includes(shown),
-    ["enter", "vault"].includes(shown),
-  ];
-  const running = shown === "aligning" ? 0 : shown === "signing" ? 1 : shown === "forging" ? 2 : -1;
+  const waiting = shown === "aligning" || shown === "signing" || shown === "forging";
   const tapNow = shown === "ready" || shown === "enter";
   const breathe = tapNow && !reduced && hv === 0;
   // Tap to sign in: the artwork hops lightly, inviting the tap.
@@ -208,22 +179,23 @@ export default function FineDial({
         animate={breathe ? { opacity: [0.5, 1, 0.5] } : { opacity: 1 }}
         transition={breathe ? { duration: 1.4, repeat: Infinity } : { duration: 0.2 }}
       >
-        {ticks.map((t, i) => {
-          let o: number | number[] = DIM;
-          let tr: object = { duration: 0.15 };
-          if (failed) o = t.g === failedStep ? 0.85 : t.g < failedStep! ? 0.95 : 0.25;
-          else if (shown === "enter") o = hv > 0 ? (t.cw <= hv ? 1 : 0.55) : 0.95;
-          // Tap to sign in: the whole ring is lit (and breathes).
-          else if (shown === "ready") o = 0.95;
-          // Waiting (checking, signing in, aligning): the whole ring is lit, with a brighter wave travelling clockwise around it.
-          else if (running >= 0 && !reduced) { o = [0.7, 1, 0.7]; tr = { duration: 0.9, repeat: Infinity, repeatDelay: 0.3, delay: t.cw * 1.2 }; }
-          else if (running >= 0) o = 0.95;
-          else if (lit[t.g]) o = 0.95;
-          return (
-            <motion.line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={failed && t.g === failedStep ? "#F0A595" : "#FFFFFF"} strokeWidth={1.6} strokeLinecap="round"
-              initial={false} animate={{ opacity: o }} transition={tr} />
-          );
-        })}
+        {d && (
+          <>
+            {/* The ring itself. */}
+            <motion.path d={d} fill="none" strokeWidth={LINE} stroke={failed ? "#F0A595" : "#FFFFFF"} initial={false}
+              animate={{ opacity: failed ? 0.85 : shown === "idle" ? DIM : shown === "enter" && hv > 0 ? 0.45 : waiting && !reduced ? 0.6 : 0.95 }}
+              transition={{ duration: 0.2 }} />
+            {/* Waiting: a brighter stretch of light circles the ring. */}
+            {waiting && !failed && !reduced && (
+              <motion.path d={d} fill="none" strokeWidth={LINE} stroke="#FFFFFF" strokeLinecap="round" pathLength={1} strokeDasharray="0.22 0.78"
+                initial={{ strokeDashoffset: 0 }} animate={{ strokeDashoffset: -1 }} transition={{ duration: 1.6, ease: "linear", repeat: Infinity }} />
+            )}
+            {/* Holding: the ring fills clockwise from the top. */}
+            {shown === "enter" && hv > 0 && (
+              <path d={d} fill="none" strokeWidth={LINE} stroke="#FFFFFF" strokeLinecap="round" pathLength={1} strokeDasharray={`${hv} 1`} />
+            )}
+          </>
+        )}
       </motion.svg>
       {/* Wording only, on the artwork's bottom edge. The role="status" line in PlateClaim announces it. */}
       <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 text-center text-[13px] font-medium leading-snug" style={{ top: size.h + GAP + LEN + 4, color: failed ? "#F0A595" : "#FFFFFF" }}>

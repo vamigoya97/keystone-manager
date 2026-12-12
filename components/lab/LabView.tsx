@@ -59,7 +59,7 @@ export default function LabView({
   held: MemberKeystone[];
   /** Show the claim motion set (film grain and artwork press). */
   motion: boolean;
-  /** The claim control: the Fine dial (live, components/nfc/FineDial.tsx), or the Frost arch and the earlier orb to compare. */
+  /** The claim control: the Dial (live, components/nfc/Dial.tsx), or the Frost arch and the earlier orb to compare. */
   control?: LabControl;
 }) {
   const router = useRouter();
@@ -104,7 +104,7 @@ export default function LabView({
               onClick={() => go(keystone.slug, motion, a)}
               className={`rounded-lg px-3 py-1.5 ${control === a ? "bg-surface-elevated text-text-primary" : "text-text-secondary hover:text-text-primary"}`}
             >
-              {a === "dial" ? "Fine dial" : a === "arch" ? "Arch (old)" : "Orb (old)"}
+              {a === "dial" ? "Dial" : a === "arch" ? "Arch (old)" : "Orb (old)"}
             </button>
           ))}
         </div>

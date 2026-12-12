@@ -11,17 +11,17 @@ type State = { status: AccessStatus; access: ClaimAccess; phase: MintPhase; secu
 type Case = { id: string; title: string; note: string; state: State };
 
 const CASES: Case[] = [
-  { id: "no-tap", title: "No tap yet", note: "Every tick dim", state: { status: "signed-out", access: null, phase: "idle" } },
-  { id: "checking", title: "Checking item", note: "The first group sweeps (held at least 3.2 s)", state: { status: "signed-out", access: "verifying", phase: "idle" } },
-  { id: "ready", title: "Tap to sign in", note: "First group lit; the ticks breathe: tap the artwork", state: { status: "signed-out", access: "chip", phase: "idle" } },
-  { id: "signing", title: "Signing in", note: "The second group sweeps while Privy is open", state: { status: "signed-out", access: "chip", phase: "idle", securing: true } },
-  { id: "aligning", title: "Aligning", note: "The third group sweeps while the keystone is minted", state: { status: "not-holder", access: "chip", phase: "minting" } },
-  { id: "enter", title: "Hold to Enter", note: "Every tick lit; hold the artwork, ticks light clockwise", state: { status: "holder", access: null, phase: "idle" } },
-  { id: "failed", title: "Not verified", note: "First group red; the line says what to do", state: { status: "signed-out", access: "failed", phase: "idle", error: "This keystone couldn't be aligned." } },
-  { id: "forge-error", title: "Forge failed", note: "Third group red; tap the artwork to retry", state: { status: "not-holder", access: "chip", phase: "error", error: "The network is busy. Try again." } },
+  { id: "no-tap", title: "No tap yet", note: "The ring dim", state: { status: "signed-out", access: null, phase: "idle" } },
+  { id: "checking", title: "Checking item", note: "The ring lit, light circling it (held at least 3.2 s)", state: { status: "signed-out", access: "verifying", phase: "idle" } },
+  { id: "ready", title: "Tap to sign in", note: "The ring lit and breathing; the artwork bounces: tap it", state: { status: "signed-out", access: "chip", phase: "idle" } },
+  { id: "signing", title: "Signing in", note: "Light circles the ring while Privy is open", state: { status: "signed-out", access: "chip", phase: "idle", securing: true } },
+  { id: "aligning", title: "Aligning", note: "Light circles the ring while the keystone is minted (at least 2 s)", state: { status: "not-holder", access: "chip", phase: "minting" } },
+  { id: "enter", title: "Hold to Enter", note: "The ring lit; hold the artwork, the ring fills clockwise", state: { status: "holder", access: null, phase: "idle" } },
+  { id: "failed", title: "Not verified", note: "The ring red; the line says what to do", state: { status: "signed-out", access: "failed", phase: "idle", error: "This keystone couldn't be aligned." } },
+  { id: "forge-error", title: "Forge failed", note: "The ring red; tap the artwork to retry", state: { status: "not-holder", access: "chip", phase: "error", error: "The network is busy. Try again." } },
 ];
 
-/** The Fine dial on the live claim screen, every state side by side, plus one phone that plays the whole flow. */
+/** The Dial on the live claim screen, every state side by side, plus one phone that plays the whole flow. */
 export default function DialLab({ keystone, options, items }: { keystone: PublicKeystone; options: { slug: string; name: string }[]; items: GalleryItem[] }) {
   const router = useRouter();
   const [run, setRun] = useState(0);
@@ -30,9 +30,9 @@ export default function DialLab({ keystone, options, items }: { keystone: Public
       <header className="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[12px] text-text-secondary">Design lab, development only</p>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-tight">Fine dial claim</h1>
+          <h1 className="mt-1 text-[28px] font-semibold tracking-tight">Dial claim</h1>
           <p className="mt-1 max-w-xl text-[13px] text-text-secondary">
-            <code className="font-mono text-text-primary">components/nfc/FineDial.tsx</code> on the live claim screen (<code className="font-mono">PlateClaim control=&quot;dial&quot;</code>).
+            <code className="font-mono text-text-primary">components/nfc/Dial.tsx</code> on the live claim screen (<code className="font-mono">PlateClaim control=&quot;dial&quot;</code>).
             The artwork is the button: tap to sign in, hold to enter. <a href="/lab" className="text-accent">Back to the lab</a>
           </p>
         </div>
