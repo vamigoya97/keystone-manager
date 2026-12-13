@@ -1,5 +1,6 @@
 import type { Keystone } from "@/lib/keystones";
 import { BackgroundLayer } from "./themed";
+import StatusBand from "./StatusBand";
 
 type Themed = Pick<Keystone, "palette"> & { theme?: Keystone["theme"] };
 
@@ -29,7 +30,8 @@ export default function ClaimShell({
   const bg = keystone.theme?.background;
   const height = contained ? "min-h-full h-full" : "min-h-[100dvh]";
   return (
-    <div className={`relative overflow-hidden bg-surface ${height}`} style={background ? { backgroundColor: background } : undefined}>
+    <div className={`relative flex flex-col overflow-hidden bg-surface ${height}`} style={background ? { backgroundColor: background } : undefined}>
+      <StatusBand contained={contained} />
       <BackgroundLayer media={bg?.media} dim={dim} />
       <div
         aria-hidden
@@ -40,7 +42,7 @@ export default function ClaimShell({
         }}
       />
       <div
-        className={`relative mx-auto flex ${height} flex-col px-5 pb-10 pt-6 ${
+        className={`relative mx-auto flex w-full flex-1 flex-col px-5 pb-10 pt-6 ${
           wide ? "max-w-6xl" : "max-w-md"
         }`}
       >

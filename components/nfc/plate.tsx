@@ -17,6 +17,7 @@ import ArchClaim from "./ArchClaim";
 import Dial, { type RingLook } from "./Dial";
 import QrCode from "./QrCode";
 import RichText from "./RichText";
+import StatusBand from "./StatusBand";
 import MemberBackground from "./MemberBackground";
 import AudioCard, { AudioNote } from "./AudioCard";
 import { dropAspect, dropsStyle, keystoneLook, keystoneShadow, keystonesStyle, ringCss, ringOutline, saturationFilter, shiftCss, type KeystonesStyle } from "@/lib/appearance";
@@ -364,6 +365,7 @@ export function PlateClaim({
 
   return (
     <div className={`flex ${height(contained)} flex-col ${page}`} style={PLATE}>
+      <StatusBand contained={contained} />
       {/* The media alone carries the claim; the name, description and attributes wait in the vault. */}
       <Backdrop keystone={keystone} className="flex flex-1 flex-col">
         <h1 className="sr-only">{keystone.name}</h1>
@@ -790,6 +792,7 @@ export function PlateVault({
   const vaultLook = (drop ?? only)?.look ?? {};
   return (
     <div className={`flex ${height(contained)} flex-col ${page}`} style={PLATE}>
+      <StatusBand contained={contained} />
       {/* The operator's background runs behind the whole vault, so the hairline gaps between items show it. */}
       <Backdrop keystone={keystone} own={{ media: vaultLook.background, color: vaultLook.backgroundColor, opacity: vaultLook.opacity, saturation: vaultLook.saturation, dim: vaultLook.dim }} className="flex flex-1 flex-col">
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
@@ -925,6 +928,7 @@ export function PlateDrops({
           {look.dim > 0 && <div className="absolute inset-0 bg-black" style={{ opacity: look.dim / 100 }} />}
         </div>
       )}
+      <StatusBand contained={contained} />
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
         <h1 className="sr-only">{keystone.name}: drops</h1>
         {loading ? (
@@ -1310,8 +1314,9 @@ export function PlateHome({
       style={{ ...PLATE, ...pageColors({ color: style.backgroundColor, text: style.textColor, media: !!background, opacity: style.opacity, dark: !!background }), ...(contained ? { containerType: "size" } : {}) }}
     >
       <MemberBackground media={background} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
+      <StatusBand contained={contained} />
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
-        <header className="flex min-h-16 items-center justify-between gap-4 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
+        <header className="flex min-h-16 items-center justify-between gap-4 px-4 pb-4 pt-4">
           <h1 className="sr-only">My Keystones</h1>
         </header>
         {state === "signed-out" ? (

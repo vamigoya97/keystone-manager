@@ -12,6 +12,7 @@ import { signIn } from "@/lib/signIn";
 import type { KeystonePhase, OperatorAppearance } from "@/lib/keystones";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { PLATE } from "./plate";
+import StatusBand from "./StatusBand";
 
 /**
  * Member area: the home overview (/), operators (/o) and one
@@ -104,8 +105,9 @@ export function MemberShell({
 
   return (
     <div className={`flex min-h-[100dvh] flex-col ${page}`} style={PLATE}>
+      <StatusBand />
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
-        <header className="flex items-baseline justify-between px-5 pb-4 pt-[max(20px,calc(env(safe-area-inset-top)+12px))]">
+        <header className="flex items-baseline justify-between px-5 pb-4 pt-5">
           <span className="text-[17px] font-semibold tracking-[-0.01em]">{title}</span>
         </header>
 

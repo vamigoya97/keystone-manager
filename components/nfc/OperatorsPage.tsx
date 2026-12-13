@@ -10,6 +10,7 @@ import { groupOperators, useKeystones, type MemberKeystone } from "./member";
 import { ON_DARK, PLATE, pageColors } from "./plate";
 import { MediaView } from "./themed";
 import MemberBackground from "./MemberBackground";
+import StatusBand from "./StatusBand";
 import { borderCss, iconShadow, menuStyle } from "@/lib/appearance";
 
 export default function OperatorsPage({ background, selected }: { background?: ThemeMedia; selected?: string }) {
@@ -80,9 +81,10 @@ export function OperatorsView({ keystones, background, selected, state, error, o
   return (
     <div className={`relative isolate flex ${contained ? "min-h-full" : "min-h-[100dvh]"} flex-col bg-[var(--p-page)] text-[var(--p-ink)] [font-family:var(--font-plate),system-ui,sans-serif]`} style={{ ...PLATE, ...(style.backgroundColor ? {} : ON_DARK), "--p-page": "#0E0E0E", ...pageColors({ color: style.backgroundColor, text: style.textColor, media: !!media, opacity: style.opacity, dark: true }), ...(contained ? { containerType: "size" } : {}) } as React.CSSProperties}>
       <MemberBackground key={media?.src} media={media} saturation={style.saturation} opacity={style.opacity} dim={style.dim} />
+      <StatusBand contained={contained} />
       <h1 className="sr-only">Operators</h1>
       {!ready ? (
-        <div className="mx-auto w-full max-w-3xl px-5 pt-[max(24px,calc(env(safe-area-inset-top)+12px))]">
+        <div className="mx-auto w-full max-w-3xl px-5 pt-6">
           {state === "signed-out" ? <button className="mt-8 border border-current px-5 py-3" onClick={onSignIn}>Sign in</button> : error ? <p role="alert" className="mt-8">{error}</p> : state === "loading" ? <div className="flex min-h-[70dvh] items-center justify-center"><GlowBars size="lg" /></div> : <p className="mt-8 text-[15px]">Secure a keystone to see its operator here.</p>}
         </div>
       ) : (
