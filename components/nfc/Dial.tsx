@@ -63,11 +63,11 @@ function drawn(look: RingLook | undefined, ring: RingFields | undefined): Drawn 
 }
 const LEN = GAP; // room the ring takes beyond the artwork, for the wording below
 const HOLD_MS = 1000;
-/** Checking (light circling the ring) stays on screen at least this long before Tap to sign in (Victor: longer, 2026-12-12). */
-const MIN_CHECK_MS = 5000;
+/** Checking (light circling the ring) stays on screen at least this long before Tap to sign in (2.5 s, 2026-12-12). */
+const MIN_CHECK_MS = 2500;
 const DIM = 0.35;
-/** "Aligning…" (the keystone being minted) stays on screen at least this long once sign-in has closed (Victor: 2 s, then longer, 2026-12-12). */
-const MIN_ALIGN_MS = 4000;
+/** "Aligning…" (the keystone being minted) stays on screen at least this long once sign-in has closed (2.5 s, 2026-12-12). */
+const MIN_ALIGN_MS = 2500;
 /** How far the artwork shrinks at the end of a hold (Victor: "make the reduction more noticeable"). */
 const HOLD_SCALE = 0.86;
 
