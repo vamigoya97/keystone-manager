@@ -561,3 +561,14 @@ html, body {
   caret-color: var(--privy-color-foreground);
   -webkit-box-shadow: 0 0 0 1000px var(--privy-color-background) inset !important;
 }
+
+/* Sign-in wordmark: Privy caps its logo at 180×90 inline; let KEYSTONES span the
+   sheet above the Continue button instead. */
+#privy-modal-content svg.keystones-wordmark {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 140px !important;
+  color: var(--keystone-ink);
+}

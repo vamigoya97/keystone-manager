@@ -3,6 +3,7 @@
 import { PrivyProvider } from "@privy-io/react-auth";
 import { MotionConfig } from "motion/react";
 import { base, baseSepolia } from "viem/chains";
+import { keystonesWordmark } from "@/components/nfc/KeystonesWordmark";
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -18,9 +19,10 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         appearance: {
           theme: "#141414",
           accentColor: "#FFFFFF",
-          // PNG at 2:1, as Privy asks; the keystone mark from the claim screen.
-          logo: "/keystone-signin.png",
-          landingHeader: "KEYSTONES",
+          // The KEYSTONES wordmark (components/nfc/KeystonesWordmark.tsx), sized to the
+          // sheet's width in app/globals.css. It is the title, so the header is empty.
+          logo: keystonesWordmark(),
+          landingHeader: "",
           loginMessage: "No password. We send you a one-time code.",
           showWalletLoginFirst: false,
           walletList: [],
