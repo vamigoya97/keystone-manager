@@ -130,6 +130,9 @@ export default function OrderGrid({
 
   return (
     <div className="space-y-2">
+      {/* Toolbar and selection details stay pinned under the console header while the
+          grid scrolls, so long galleries can be edited item by item without scrolling back. */}
+      <div className="sticky top-[57px] z-20 -mx-2 space-y-2 bg-card/90 px-2 py-2 backdrop-blur">
       {/* Toolbar: what's selected and where it can go, or sorting when nothing is. */}
       <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border bg-card px-2 py-1.5 text-xs">
         {chosen.length ? (
@@ -246,6 +249,7 @@ export default function OrderGrid({
           {one && <span className="w-full truncate text-muted-foreground" title={one.alt}>File: {one.alt}</span>}
         </div>
       )}
+      </div>
 
       <ol
         className="grid grid-cols-4 gap-2 sm:grid-cols-5"
