@@ -35,7 +35,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     const user = await getUser(req);
     const address = user.wallets[0];
     if (!address) {
-      return Response.json({ error: "No wallet on this account yet — try again" }, { status: 409 });
+      // New accounts get their wallet a moment after sign-in; the claim screen retries on this code.
+      return Response.json({ error: "No wallet on this account yet — try again", code: "no-wallet" }, { status: 409 });
     }
 
     // Everything from here to the saved member runs under the lock, so the checks still hold when the mint lands.

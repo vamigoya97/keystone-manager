@@ -133,8 +133,16 @@ export default function TokenClaim({
     try {
       // The server mints to the signed-in user's own wallet; gas is paid
       // by the operator wallet.
-      const res = await authedFetch(`/api/k/${slug}/mint`, { method: "POST" });
-      const data = (await res.json()) as { error?: string };
+      // A first-time member's wallet is created just after sign-in: while the server
+      // doesn't see it yet, wait and try again (up to ~20 s) instead of failing.
+      let res: Response;
+      let data: { error?: string; code?: string };
+      for (let attempt = 0; ; attempt++) {
+        res = await authedFetch(`/api/k/${slug}/mint`, { method: "POST" });
+        data = (await res.json()) as { error?: string; code?: string };
+        if (res.status !== 409 || data.code !== "no-wallet" || attempt >= 12) break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
       if (!res.ok) throw new Error(data.error || "Forge failed");
 
       // Check vault access after minting.

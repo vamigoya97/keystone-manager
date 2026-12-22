@@ -42,7 +42,10 @@ async function fetchUser(userId: string): Promise<User> {
   const hit = userCache.get(userId);
   if (hit && Date.now() - hit.at < USER_TTL_MS) return hit.user;
   const user = await privy().getUserById(userId);
-  userCache.set(userId, { user, at: Date.now() });
+  // A member's embedded wallet is created in the browser just after their first sign-in, so a
+  // profile without one is about to change: don't cache it, or the claim that follows finds no wallet.
+  if (user.linkedAccounts.some((a) => a.type === "wallet")) userCache.set(userId, { user, at: Date.now() });
+  else userCache.delete(userId);
   return user;
 }
 
