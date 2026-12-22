@@ -1,7 +1,7 @@
 import type { Keystone, KeystoneTrait } from "./keystones";
 
 /** Limits for text written into a KeystonePass (storage gas grows with length). */
-export const PASS_LIMITS = { name: 64, symbol: 12, description: 500 };
+export const PASS_LIMITS = { name: 64, symbol: 12, description: 1000 };
 
 // Allow tab and newline (escaped on chain); reject other control characters.
 // eslint-disable-next-line no-control-regex
