@@ -1,18 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import type { ChipSecurity, ItemBatch, Keystone, Operator } from "@/lib/keystones";
+import { useEffect, useMemo, useState } from "react";
+import { chipLinked, type ChipRun, type ChipSecurity, type ItemBatch, type Keystone, type Member, type Operator } from "@/lib/keystones";
 import type { Detail } from "./AdminApp";
 import ItemsPanel from "./ItemsPanel";
 import { cn } from "@/lib/utils";
-import { Badge, Button, Field, Notice, Panel, useAdminApi, useCopy } from "./ui";
+import { Badge, Button, Field, Notice, Panel, shortAddr, useAdminApi, useCopy } from "./ui";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { LockIcon } from "lucide-react";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, CheckIcon, ExternalLinkIcon, LinkIcon, LockIcon, PlusIcon } from "lucide-react";
 
 /**
- * The physical items that open this keystone: the chip type, links or NTAG 424
- * programming for items that unlock just this keystone, and the operator's item
- * batches that unlock it together with other keystones.
+ * Chips: the chip type (with NTAG 424 programming for secure chips), one table of
+ * every item from new link to aligned member (links stay listed, new batches add to them), and the operator's item batches that unlock this keystone together with others.
  */
 export default function ItemsTab({
   detail,
@@ -32,14 +34,12 @@ export default function ItemsTab({
   onItemsChange: () => void;
 }) {
   const { keystone } = detail;
+  const secure = (keystone.chipSecurity ?? "static") === "ntag424";
   return (
     <div className="space-y-4">
       <ChipSecurityPanel keystone={keystone} onChange={onChange} />
-      {(keystone.chipSecurity ?? "static") === "ntag424" ? (
-        <Ntag424Sheet slug={keystone.slug} />
-      ) : (
-        <ChipLinks slug={keystone.slug} />
-      )}
+      {secure && <Ntag424Sheet slug={keystone.slug} />}
+      <ItemsLedger detail={detail} onChange={onChange} secure={secure} />
       <ItemsPanel
         operator={operator}
         keystone={keystone}
@@ -51,27 +51,511 @@ export default function ItemsTab({
   );
 }
 
-/** Generate signed URLs to write onto NFC chips. */
-function ChipLinks({ slug }: { slug: string }) {
+type Link = { chipId: string; url: string; createdAt: string; setAt?: string };
+type Status = "new" | "set" | "aligned" | "revoked";
+/** An item: a link nobody has claimed yet, a member, or both once aligned. */
+type Row = { key: string; chipId: string | null; status: Status; link?: Link; member?: Member };
+type SortKey = "item" | "status" | "phone" | "wallet" | "aligned";
+
+const STATUS: Record<Status, { label: string; rank: number; help: string }> = {
+  new: { label: "New", rank: 0, help: "Link made, not written onto a keystone yet." },
+  set: { label: "Set", rank: 1, help: "On a keystone, waiting for its first tap." },
+  aligned: { label: "Aligned", rank: 2, help: "Tapped and claimed by a member." },
+  revoked: { label: "Revoked", rank: 3, help: "The member's vault access was ended." },
+};
+
+const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+/** Rows missing the sorted value go last whichever way the column is sorted; null when both have one. */
+const last = (x: unknown, y: unknown) => (x == null ? (y == null ? 0 : 1) : y == null ? -1 : null);
+
+function useSort<K extends string>(key: K, newestFirst: K[]) {
+  const [sort, setSort] = useState<{ key: K; dir: 1 | -1 }>({ key, dir: 1 });
+  const toggle = (k: K) => setSort((s) => ({ key: k, dir: s.key === k ? (-s.dir as 1 | -1) : newestFirst.includes(k) ? -1 : 1 }));
+  return { ...sort, toggle };
+}
+
+function SortHead<K extends string>({ by, sort, help, children }: { by: K; help?: string; sort: { key: K; dir: 1 | -1; toggle: (k: K) => void }; children: React.ReactNode }) {
+  const on = sort.key === by;
+  return (
+    <TableHead aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => sort.toggle(by)} className={cn("inline-flex items-center gap-1 hover:text-foreground", on && "text-foreground")}>
+        <Tip text={help}><span>{children}</span></Tip>
+        {on ? sort.dir === 1 ? <ArrowUpIcon className="size-3" /> : <ArrowDownIcon className="size-3" /> : <ArrowUpDownIcon className="size-3 opacity-40" />}
+      </button>
+    </TableHead>
+  );
+}
+
+function saveCsv(name: string, rows: string[][]) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = `${name}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/**
+ * Every item in one table, what's left to do first: New (link made, not written yet), Set (marked by
+ * the operator as written onto its keystone), Aligned (tapped and claimed) and Revoked. Marking is by
+ * hand, since the app can't see a link being written; aligning changes the status by itself. Secure
+ * (NTAG 424) chips only become known when tapped, so they have no New or Set items.
+ */
+function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (next?: Partial<Detail>) => void; secure: boolean }) {
+  const { keystone, members } = detail;
+  const slug = keystone.slug;
   const api = useAdminApi();
   const { copy, copied } = useCopy();
-  const [prefix, setPrefix] = useState(slug.slice(0, 3).toUpperCase() + "-");
-  const [start, setStart] = useState(1);
+  const [links, setLinks] = useState<Link[]>([]);
+  const [runs, setRuns] = useState<ChipRun[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Status | null>(null);
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const sort = useSort<SortKey>("status", ["aligned"]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  /** Revoked members whose burn failed this session: their row offers Retry burn. */
+  const [unburned, setUnburned] = useState<Set<string>>(new Set());
+  /** Revoking burns the keystone when the contract was deployed from the console (its owner is the operator wallet). */
+  const burns = !!keystone.token.address && keystone.token.standard === "erc721" && !!keystone.token.deployTx;
+  const explorer = detail.tokenStats?.explorerUrl.replace(/\/address\/.*$/, "");
+
+  useEffect(() => {
+    if (secure) return setLoaded(true);
+    let cancelled = false;
+    api<{ links: Link[]; runs: ChipRun[] }>(`/api/admin/keystones/${slug}/chips`)
+      .then((d) => {
+        if (cancelled) return;
+        setLinks(d.links);
+        setRuns(d.runs);
+        // No links yet: open the form so the first batch is one step away.
+        if (d.links.length === 0) setAdding(true);
+      })
+      .catch((e) => !cancelled && setError(e.message))
+      .finally(() => !cancelled && setLoaded(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [api, slug, secure]);
+
+  // Phones come from Privy, apart from the rest: the table shows at once and they fill in.
+  const [phones, setPhones] = useState<Record<string, string> | null>(null);
+  const [phonesFailed, setPhonesFailed] = useState(false);
+  const wallets = members.map((m) => m.address).sort().join();
+  useEffect(() => {
+    if (!wallets) return setPhones({});
+    let cancelled = false;
+    api<{ phones: Record<string, string>; failed: number }>(`/api/admin/keystones/${slug}/members`)
+      .then((d) => {
+        if (cancelled) return;
+        setPhones(d.phones);
+        setPhonesFailed(d.failed > 0);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPhones((p) => p ?? {});
+        setPhonesFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, slug, wallets]);
+
+  const q = query.trim().toLowerCase();
+  const items = useMemo<Row[]>(() => {
+    const linkOf = new Map(links.map((l) => [l.chipId, l]));
+    const taken = new Set(members.map((m) => m.chipId));
+    return [
+      ...links.filter((l) => !taken.has(l.chipId)).map<Row>((l) => ({ key: l.chipId, chipId: l.chipId, status: l.setAt ? "set" : "new", link: l })),
+      // Members may have no saved link: secure chips, links made before links were saved, or no chip linked.
+      ...members.map<Row>((m) => ({
+        key: m.address,
+        chipId: chipLinked(m.chipId) ? m.chipId : null,
+        status: m.revoked ? "revoked" : "aligned",
+        link: linkOf.get(m.chipId),
+        member: m,
+      })),
+    ];
+  }, [links, members]);
+  const count = (s: Status) => items.filter((r) => r.status === s).length;
+
+  const rows = useMemo(() => {
+    // "(555) 010-0199" finds +15550100199.
+    const digits = /^[\d\s()+.-]+$/.test(q) ? q.replace(/\D/g, "") : "";
+    const phoneOf = (r: Row) => (r.member ? phones?.[r.member.address] : undefined);
+    const value = (r: Row): string | null | undefined => {
+      switch (sort.key) {
+        case "item": return r.chipId;
+        case "status": return String(STATUS[r.status].rank);
+        case "phone": return phoneOf(r);
+        case "wallet": return r.member?.address;
+        case "aligned": return r.member?.claimedAt;
+      }
+    };
+    const cmp = (a: Row, b: Row) => {
+      const x = value(a), y = value(b);
+      return (last(x, y) ?? sort.dir * natural(x!, y!)) || (last(a.chipId, b.chipId) ?? natural(a.chipId!, b.chipId!));
+    };
+    return items
+      .filter((r) => !filter || r.status === filter)
+      .filter((r) => !q || (r.chipId ?? "").toLowerCase().includes(q) || !!r.member?.address.includes(q) || (!!digits && (phoneOf(r) ?? "").includes(digits)))
+      .sort(cmp);
+  }, [items, filter, q, sort.key, sort.dir, phones]);
+
+  // Only rows on screen count: a tick hidden by the search or filter never acts.
+  const chosen = rows.filter((r) => ticked.has(r.key));
+  const chosenNew = chosen.filter((r) => r.status === "new");
+  const chosenSet = chosen.filter((r) => r.status === "set");
+  const left = rows.filter((r) => r.status === "new");
+  // With nothing ticked, copy what's left to write.
+  const toCopy = (chosen.length ? chosen : left.length ? left : rows).filter((r) => r.link);
+  const urls = toCopy.map((r) => r.link!.url).join("\n");
+  const copyLabel = !chosen.length && left.length ? `Copy ${left.length} left to set` : `Copy ${toCopy.length} link${toCopy.length === 1 ? "" : "s"}`;
+
+  function downloadCsv() {
+    saveCsv(`${slug}-items`, [
+      ["chip_id", "status", "url", "phone", "wallet", "created_at", "set_at", "aligned_at"],
+      ...(chosen.length ? chosen : rows).map((r) => [
+        r.chipId ?? "", STATUS[r.status].label, r.link?.url ?? "", (r.member && phones?.[r.member.address]) ?? "",
+        r.member?.address ?? "", r.link?.createdAt ?? "", r.link?.setAt ?? "", r.member?.claimedAt ?? "",
+      ]),
+    ]);
+  }
+
+  async function mark(key: string, chipIds: string[], set: boolean) {
+    setBusy(key);
+    setError(null);
+    setNote(null);
+    try {
+      const d = await api<{ links: Link[]; runs: ChipRun[] }>(`/api/admin/keystones/${slug}/chips`, { method: "PATCH", json: { chipIds, set } });
+      setLinks(d.links);
+      setRuns(d.runs);
+      setTicked(new Set());
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function act(m: Member, action: "revoke" | "restore" | "release") {
+    const who = chipLinked(m.chipId) ? m.chipId : shortAddr(m.address);
+    if (
+      action === "release" &&
+      !confirm(
+        burns
+          ? `Release ${who}? Their keystone is burned on chain (the operator wallet pays gas), the member record is deleted, and the item can be aligned by someone new.`
+          : `Release ${who}? The member record is deleted and the item can be aligned by someone new.`
+      )
+    )
+      return;
+    if (
+      action === "revoke" &&
+      burns &&
+      !m.revoked &&
+      !confirm(`Revoke ${shortAddr(m.address)}? Their vault access ends and their keystone is burned on chain (the operator wallet pays gas). Restoring lets them tap their item to secure a new one.`)
+    )
+      return;
+    setBusy(m.address + action);
+    setError(null);
+    setNote(null);
+    try {
+      const { members, burned, burnError } = await api<{ members: Member[]; burned?: string[]; burnError?: string }>(
+        `/api/admin/keystones/${slug}/members`,
+        { method: "PATCH", json: { address: m.address, action } }
+      );
+      setUnburned((s) => {
+        const next = new Set(s);
+        if (burnError) next.add(m.address);
+        else next.delete(m.address);
+        return next;
+      });
+      const did = action === "release" ? "Released" : "Revoked";
+      if (burnError) setError(burnError);
+      else if (burned)
+        setNote(burned.length ? `${did} ${shortAddr(m.address)} and burned their keystone.` : `${did} ${shortAddr(m.address)}. Their wallet holds no keystone to burn.`);
+      // A released item goes back to Set: its chip is already written.
+      if (action === "release" && !burnError && !secure) {
+        const d = await api<{ links: Link[]; runs: ChipRun[] }>(`/api/admin/keystones/${slug}/chips`).catch(() => null);
+        if (d) setLinks(d.links);
+      }
+      onChange({ members });
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const legacy = !secure && loaded && links.length === 0 && !!keystone.chipsIssuedAt;
+  const colSpan = secure ? 6 : 7;
+
+  return (
+    <Panel
+      title={<>Items <span className="font-normal text-muted-foreground tabular-nums">· {items.length}</span></>}
+      help={
+        secure
+          ? "Secure chips are all programmed alike, so each one appears here when it's first aligned, under its chip UID."
+          : "Write each link onto its keystone's chip, then mark it as set. It turns Aligned by itself once someone taps and claims it."
+      }
+      action={
+        !secure && (
+          <Button variant={adding ? "ghost" : "primary"} className="h-8" title={adding ? undefined : "Makes more links. The ones you already have stay as they are."} onClick={() => setAdding((v) => !v)}>
+            {adding ? "Close" : <><PlusIcon className="size-4" /> Add links</>}
+          </Button>
+        )
+      }
+    >
+      {!secure && adding && (
+        <AddLinks
+          slug={slug}
+          runs={runs}
+          first={links.length === 0}
+          onAdded={(d) => {
+            setLinks(d.links);
+            setRuns(d.runs);
+            setAdding(false);
+            setNote(`Added ${d.added} link${d.added === 1 ? "" : "s"}${d.skipped ? ` (${d.skipped} already existed and were kept)` : ""}. Earlier links are unchanged.`);
+            onChange();
+          }}
+        />
+      )}
+      {legacy && (
+        <p className="text-sm text-muted-foreground">
+          Links made before links were saved aren&apos;t listed. Add them again with the same ID prefix and numbers: they come out identical, so chips you already wrote keep working. Then mark those as set.
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
+          <FilterChip label="All" help="Every item, at any stage." value={items.length} on={!filter} onClick={() => setFilter(null)} />
+          {(Object.keys(STATUS) as Status[])
+            .filter((k) => !secure || k === "aligned" || k === "revoked")
+            .map((k) => (
+              <FilterChip
+                key={k}
+                label={STATUS[k].label}
+                help={STATUS[k].help}
+                value={count(k)}
+                warn={k === "new"}
+                on={filter === k}
+                onClick={() => setFilter((f) => (f === k ? null : k))}
+              />
+            ))}
+        </div>
+        <Input
+          aria-label="Search items"
+          placeholder="Search chip, phone or wallet"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="h-8 min-w-[200px] flex-1"
+        />
+        {!secure && chosenNew.length > 0 && (
+          <Button variant="primary" className="h-8" busy={busy === "bulk"} disabled={!!busy} onClick={() => mark("bulk", chosenNew.map((r) => r.chipId!), true)}>
+            Mark as set ({chosenNew.length})
+          </Button>
+        )}
+        {!secure && !chosenNew.length && chosenSet.length > 0 && (
+          <Button className="h-8" busy={busy === "bulk"} disabled={!!busy} onClick={() => mark("bulk", chosenSet.map((r) => r.chipId!), false)}>
+            Undo set ({chosenSet.length})
+          </Button>
+        )}
+        {toCopy.length > 0 && (
+          <Button className="h-8" title={chosen.length ? "Copies the ticked items' links, one per line." : "Copies the links, one per line. Tick rows to copy only those."} onClick={() => copy(urls)}>{copied === urls ? "Copied" : copyLabel}</Button>
+        )}
+        {rows.length > 0 && (
+          <Button className="h-8" title="A spreadsheet of the items shown, or only the ticked ones, with status, link, phone, wallet and dates." onClick={downloadCsv}>{chosen.length ? `CSV (${chosen.length})` : "Download CSV"}</Button>
+        )}
+      </div>
+
+      {error && <Notice tone="bad">{error}</Notice>}
+      {note && <Notice>{note}</Notice>}
+      {phonesFailed && <Notice tone="warn">Some phone numbers couldn&apos;t be loaded. Reopen this tab to try again.</Notice>}
+
+      <div className="max-h-[70vh] overflow-auto rounded-xl border">
+        <Table className="min-w-[860px]">
+          <TableHeader className="sticky top-0 z-10 bg-card">
+            <TableRow>
+              {!secure && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    aria-label="Select all items shown"
+                    checked={rows.length > 0 && chosen.length === rows.length ? true : chosen.length ? "indeterminate" : false}
+                    onCheckedChange={(on) => setTicked(new Set(on === true ? rows.map((r) => r.key) : []))}
+                  />
+                </TableHead>
+              )}
+              <SortHead by="item" sort={sort} help="The chip's ID. The icon beside it copies its link.">Item</SortHead>
+              <SortHead by="status" sort={sort} help="New, then Set once you mark it written, then Aligned when a member claims it.">Status</SortHead>
+              <SortHead by="phone" sort={sort} help="The number the member signs in with. Click one to copy it.">Phone</SortHead>
+              <SortHead by="wallet" sort={sort} help="The member's wallet, which holds the keystone. Click one to copy it.">Wallet</SortHead>
+              <SortHead by="aligned" sort={sort} help="When the member claimed it, with the transaction if there is one.">Aligned</SortHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={colSpan} className="py-8 text-center text-muted-foreground">
+                  {!loaded
+                    ? "Loading items…"
+                    : items.length
+                      ? "No matches."
+                      : secure
+                        ? "No keystone has been aligned yet."
+                        : "No links yet. Add links to write onto your keystones' chips."}
+                </TableCell>
+              </TableRow>
+            )}
+            {rows.map((r) => {
+              const { member: m, link: l } = r;
+              const phone = m && phones?.[m.address];
+              const dash = <span className="text-muted-foreground">—</span>;
+              return (
+                <TableRow key={r.key}>
+                  {!secure && (
+                    <TableCell>
+                      <Checkbox
+                        aria-label={`Select ${r.chipId ?? shortAddr(r.key)}`}
+                        checked={ticked.has(r.key)}
+                        onCheckedChange={(on) =>
+                          setTicked((t) => {
+                            const next = new Set(t);
+                            if (on === true) next.add(r.key);
+                            else next.delete(r.key);
+                            return next;
+                          })
+                        }
+                      />
+                    </TableCell>
+                  )}
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <span className="max-w-[10rem] truncate font-mono" title={r.chipId ? `${r.chipId}${l ? ` · link created ${day(l.createdAt)}` : ""}` : undefined}>
+                        {r.chipId ?? <Tip text="Holds the keystone, but no claim record named a chip. Their next tap links it."><span className="cursor-help font-sans text-muted-foreground">No chip linked</span></Tip>}
+                      </span>
+                      {l && (
+                        <button onClick={() => copy(l.url)} className="text-muted-foreground hover:text-foreground" title={`Copy link: ${l.url}`} aria-label={`Copy link for ${l.chipId}`}>
+                          {copied === l.url ? <CheckIcon className="size-3.5" /> : <LinkIcon className="size-3.5" />}
+                        </button>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge tone={r.status === "aligned" ? "good" : r.status === "revoked" ? "bad" : r.status === "new" ? "warn" : undefined}>{STATUS[r.status].label}</Badge>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {phone ? (
+                      <button onClick={() => copy(phone)} className="hover:underline" title="Copy phone number">
+                        {copied === phone ? "Copied" : phone}
+                      </button>
+                    ) : m && !phones ? (
+                      <span className="text-muted-foreground">…</span>
+                    ) : (
+                      dash
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {m ? (
+                      <button onClick={() => copy(m.address)} className="font-mono hover:underline" title={m.address}>
+                        {copied === m.address ? "Copied" : shortAddr(m.address)}
+                      </button>
+                    ) : (
+                      dash
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                    {m ? day(m.claimedAt) : "—"}
+                    {m?.txHash && explorer && (
+                      <a href={`${explorer}/tx/${m.txHash}`} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-0.5 text-xs hover:text-foreground">
+                        tx
+                        <ExternalLinkIcon className="size-3" />
+                      </a>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-2">
+                      {!m && l && (
+                        <Button
+                          className="h-8"
+                          busy={busy === l.chipId}
+                          disabled={!!busy}
+                          onClick={() => mark(l.chipId, [l.chipId], !l.setAt)}
+                          title={l.setAt ? `Marked as set ${day(l.setAt)}. Click if it isn't on a keystone after all.` : "Mark this link as written onto its keystone."}
+                        >
+                          {l.setAt ? "Undo set" : "Mark as set"}
+                        </Button>
+                      )}
+                      {m?.revoked && unburned.has(m.address) && (
+                        <Button variant="danger" className="h-8" title="Their access ended, but the keystone wasn't burned on chain. Tries again." busy={busy === m.address + "revoke"} onClick={() => act(m, "revoke")}>
+                          Retry burn
+                        </Button>
+                      )}
+                      {m &&
+                        (m.revoked ? (
+                          <Button className="h-8" title={burns ? "Lets them tap their item again to secure a new keystone." : "Gives their vault access back."} busy={busy === m.address + "restore"} onClick={() => act(m, "restore")}>
+                            Restore
+                          </Button>
+                        ) : (
+                          <Button variant="danger" className="h-8" busy={busy === m.address + "revoke"} onClick={() => act(m, "revoke")} title={burns ? "Ends their vault access and burns their keystone on chain." : "Ends their vault access."}>
+                            {burns ? "Revoke & burn" : "Revoke"}
+                          </Button>
+                        ))}
+                      {m && (
+                        <Button className="h-8" title={burns ? "Burns their keystone and deletes the member record, so someone new can align the item." : "Deletes the member record so someone new can align the item."} busy={busy === m.address + "release"} onClick={() => act(m, "release")}>
+                          Release
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </Panel>
+  );
+}
+
+/** Next free number for a prefix after the saved runs, so a new batch continues where the last stopped. */
+function nextStart(runs: ChipRun[], prefix: string) {
+  const ends = runs.filter((r) => r.prefix === prefix).map((r) => r.start + r.count);
+  return ends.length ? Math.max(...ends) : 1;
+}
+
+/** Form to add a batch of links; earlier links are never touched. */
+function AddLinks({
+  slug,
+  runs,
+  first,
+  onAdded,
+}: {
+  slug: string;
+  runs: ChipRun[];
+  first: boolean;
+  onAdded: (d: { links: Link[]; runs: ChipRun[]; added: number; skipped: number }) => void;
+}) {
+  const api = useAdminApi();
+  const last = runs[runs.length - 1];
+  const [prefix, setPrefix] = useState(last?.prefix ?? slug.slice(0, 3).toUpperCase() + "-");
+  const [start, setStart] = useState(nextStart(runs, last?.prefix ?? slug.slice(0, 3).toUpperCase() + "-"));
   const [count, setCount] = useState(10);
-  const [baseUrl, setBaseUrl] = useState(typeof window !== "undefined" ? window.location.origin : "");
-  const [chips, setChips] = useState<{ chipId: string; url: string }[]>([]);
+  const [baseUrl, setBaseUrl] = useState(last?.baseUrl ?? (typeof window !== "undefined" ? window.location.origin : ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const clean = prefix.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20);
+  const pad = (n: number) => `${clean}${String(n).padStart(4, "0")}`;
 
-  async function generate() {
+  async function add() {
     setBusy(true);
     setError(null);
     try {
-      const data = await api<{ chips: { chipId: string; url: string }[] }>(
-        `/api/admin/keystones/${slug}/chips`,
-        { method: "POST", json: { prefix, start, count, baseUrl } }
-      );
-      setChips(data.chips);
+      onAdded(await api(`/api/admin/keystones/${slug}/chips`, { method: "POST", json: { prefix, start, count, baseUrl } }));
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -79,77 +563,65 @@ function ChipLinks({ slug }: { slug: string }) {
     }
   }
 
-  function downloadCsv() {
-    const csv = "chip_id,url\n" + chips.map((c) => `${c.chipId},${c.url}`).join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `${slug}-chips-${chips[0].chipId}-${chips[chips.length - 1].chipId}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
   return (
-    <Panel title="Chip links">
-      <p className="mb-4 text-sm text-muted-foreground">
-        Generate the signed URL to write onto each item&apos;s NFC chip. Each chip can be claimed
-        by one wallet.
-      </p>
-      <p className="mb-4 flex items-start gap-2 rounded-md border border-amber/40 px-3 py-2 text-xs text-amber">
-        <LockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        <span>
-          These chips open <span className="font-mono">/x/{slug}</span>. Making them locks this keystone&apos;s link for good: it can&apos;t be changed afterwards (the name still can).
-        </span>
-      </p>
+    <div className="rounded-xl border bg-background p-4">
+      {first && (
+        <p className="mb-4 flex items-start gap-2 rounded-md border border-amber/40 px-3 py-2 text-xs text-amber">
+          <LockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>
+            These chips open <span className="font-mono">/x/{slug}</span>. Making them locks this keystone&apos;s link for good: it can&apos;t be changed afterwards (the name still can).
+          </span>
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-[1fr_100px_100px_2fr_auto] sm:items-end">
-        <Field label="ID prefix">
-          <Input className="font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
+        <Field label="ID prefix" help="Starts every item's ID, like ABC-0001.">
+          <Input
+            className="font-mono"
+            value={prefix}
+            onChange={(e) => {
+              setPrefix(e.target.value);
+              setStart(nextStart(runs, e.target.value.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20)));
+            }}
+          />
         </Field>
-        <Field label="Start #">
-          <Input type="number" min={0}  value={start} onChange={(e) => setStart(+e.target.value)} />
+        <Field label="Start #" help="The first item's number. It continues from your last batch.">
+          <Input type="number" min={0} value={start} onChange={(e) => setStart(+e.target.value)} />
         </Field>
-        <Field label="Count">
-          <Input type="number" min={1} max={1000}  value={count} onChange={(e) => setCount(+e.target.value)} />
+        <Field label="Count" help="How many links to make, up to 1000.">
+          <Input type="number" min={1} max={1000} value={count} onChange={(e) => setCount(+e.target.value)} />
         </Field>
-        <Field label="Public site URL">
+        <Field label="Public site URL" help="The site the chips open. Must start with https://.">
           <Input className="font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://yourdomain.com" />
         </Field>
-        <Button variant="primary" busy={busy} onClick={generate}>
-          Generate
+        <Button variant="primary" busy={busy} onClick={add}>
+          Add {count > 0 ? count : ""} link{count === 1 ? "" : "s"}
         </Button>
       </div>
-
+      <p className="mt-2 text-xs text-muted-foreground">
+        Makes {pad(start)}{count > 1 ? ` to ${pad(start + Math.max(1, count) - 1)}` : ""}.
+      </p>
       {error && <div className="mt-3"><Notice tone="bad">{error}</Notice></div>}
+    </div>
+  );
+}
 
-      {chips.length > 0 && (
-        <div className="mt-4">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">{chips.length} links</span>
-            <div className="flex gap-2">
-              <Button className="h-8" onClick={() => copy(chips.map((c) => c.url).join("\n"))}>
-                {copied?.includes("\n") || (chips.length === 1 && copied) ? "Copied" : "Copy all"}
-              </Button>
-              <Button className="h-8" onClick={downloadCsv}>
-                Download CSV
-              </Button>
-            </div>
-          </div>
-          <div className="max-h-64 overflow-y-auto rounded-xl border bg-background">
-            {chips.map((c) => (
-              <button
-                key={c.chipId}
-                onClick={() => copy(c.url)}
-                className="flex w-full items-center gap-3 border-b px-3 py-2 text-left last:border-0 hover:bg-card"
-              >
-                <span className="w-24 shrink-0 font-mono text-sm text-foreground">{c.chipId}</span>
-                <span className="truncate font-mono text-xs text-muted-foreground">
-                  {copied === c.url ? "Copied" : c.url}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+/** A status with its count; click to show only those items. */
+function FilterChip({ label, help, value, on, warn, onClick }: { label: string; help: string; value: number; on: boolean; warn?: boolean; onClick: () => void }) {
+  return (
+    <Tip text={help}>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors",
+        on ? "border-ring bg-secondary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
       )}
-    </Panel>
+    >
+      {label}
+      <span className={cn("font-semibold tabular-nums", warn && value > 0 ? "text-amber" : "text-foreground")}>{value.toLocaleString()}</span>
+    </button>
+    </Tip>
   );
 }
 
@@ -202,24 +674,33 @@ function ChipSecurityPanel({
   ];
 
   return (
-    <Panel title="Chip type">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {options.map((o) => (
-          <button
-            key={o.mode}
-            onClick={() => choose(o.mode)}
-            disabled={busy !== null}
-            className={cn("rounded-xl border p-4 text-left transition-colors", current === o.mode ? "border-ring bg-secondary" : "hover:bg-secondary/50")}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className={`text-sm font-semibold ${current === o.mode ? "text-foreground" : ""}`}>{o.title}</span>
-              {current === o.mode ? <Badge tone="good">Active</Badge> : busy === o.mode ? <Badge>Saving…</Badge> : null}
-            </div>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{o.body}</p>
-          </button>
-        ))}
-      </div>
-      {error && <div className="mt-3"><Notice tone="bad">{error}</Notice></div>}
+    <Panel
+      className="gap-1.5 py-3"
+      title="Chip type"
+      help="The kind of NFC chip in your items. It decides how links are made and whether a copied link works."
+      action={
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {options.map((o) => (
+            <Tip key={o.mode} text={o.body}>
+            <button
+              type="button"
+              onClick={() => choose(o.mode)}
+              disabled={busy !== null}
+              aria-pressed={current === o.mode}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors",
+                current === o.mode ? "border-ring bg-secondary font-medium" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+              )}
+            >
+              {current === o.mode && <CheckIcon className="size-3.5" />}
+              {busy === o.mode ? "Saving…" : o.title}
+            </button>
+            </Tip>
+          ))}
+        </div>
+      }
+    >
+      {error && <Notice tone="bad">{error}</Notice>}
     </Panel>
   );
 }
@@ -286,12 +767,10 @@ function Ntag424Sheet({ slug }: { slug: string }) {
   );
 
   return (
-    <Panel title="Program NTAG 424 DNA chips">
-      <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
-        Every chip for this keystone is programmed identically: the same URL template, keys and settings.
-        Send the sheet to your chip supplier, or program chips yourself with NXP TagXplorer and a USB reader.
-        Each chip&apos;s UID becomes its ID in the members list.
-      </p>
+    <Panel
+      title="Program NTAG 424 DNA chips"
+      help="Every chip for this keystone is programmed identically: the same URL template, keys and settings. Send the sheet to your chip supplier, or program chips yourself with NXP TagXplorer and a USB reader. Each chip's UID becomes its ID in the items list."
+    >
       <p className="mb-4 flex items-start gap-2 rounded-md border border-amber/40 px-3 py-2 text-xs text-amber">
         <LockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>
@@ -302,7 +781,7 @@ function Ntag424Sheet({ slug }: { slug: string }) {
       {/* The hint sits under the whole row so the button lines up with the URL box, not the hint. */}
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[240px] flex-1">
-          <Field label="Public site URL">
+          <Field label="Public site URL" help="The site the chips open. Must start with https://.">
             <Input className="font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://yourdomain.com" />
           </Field>
         </div>
@@ -310,7 +789,6 @@ function Ntag424Sheet({ slug }: { slug: string }) {
           {sheet ? "Refresh sheet" : "Show programming sheet"}
         </Button>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Must be https:// — this is what the chip opens</p>
 
       {error && <div className="mt-3"><Notice tone="bad">{error}</Notice></div>}
 

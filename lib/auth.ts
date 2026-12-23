@@ -74,6 +74,41 @@ export async function getUser(req: Request): Promise<AuthedUser> {
   return { userId, wallets, phone: user.phone?.number, email: user.email?.address?.toLowerCase() };
 }
 
+/** Sign-in phone per Privy user, kept in memory only: Keystone's own records never hold a copy. */
+const phoneCache = new Map<string, { phone: string | null; at: number }>();
+const PHONE_TTL_MS = 10 * 60_000;
+
+/**
+ * The phone number each member signs in with, for the operator console. Users without
+ * one (email sign-ins) map to null; `failed` counts the lookups Privy didn't answer.
+ * A few at a time, since Privy rate-limits them.
+ */
+export async function memberPhones(userIds: string[]): Promise<{ phones: Map<string, string | null>; failed: number }> {
+  const phones = new Map<string, string | null>();
+  const queue: string[] = [];
+  for (const id of new Set(userIds)) {
+    const hit = phoneCache.get(id);
+    if (hit && Date.now() - hit.at < PHONE_TTL_MS) phones.set(id, hit.phone);
+    // Records an operator made by hand carry no Privy user.
+    else if (id.startsWith("did:privy:")) queue.push(id);
+    else phones.set(id, null);
+  }
+  let failed = 0;
+  const worker = async () => {
+    for (let id = queue.shift(); id; id = queue.shift()) {
+      try {
+        const phone = (await fetchUser(id)).phone?.number ?? null;
+        phoneCache.set(id, { phone, at: Date.now() });
+        phones.set(id, phone);
+      } catch {
+        failed++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, worker));
+  return { phones, failed };
+}
+
 /**
  * Operators sign in by email only (the console opens Privy with email alone,
  * lib/signIn.ts), listed in env as one shared allowlist:

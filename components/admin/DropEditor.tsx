@@ -11,6 +11,7 @@ import StyleControls from "./StyleControls";
 import { useAuthedFetch } from "@/lib/useAccess";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ACCEPT, measure, rejection, uploadEach, type Measured, type UploadStatus } from "./DropsTab";
 import MediaPicker from "./MediaPicker";
@@ -103,8 +104,9 @@ export function DropList({
   return (
     <Panel
       title={drops.length ? `${drops.length} drop${drops.length === 1 ? "" : "s"}` : "Drops"}
+      help="Each drop is a set of items sent to members' vaults, to everyone or to chosen members, now or later."
       action={
-        <Button variant="primary" busy={creating} onClick={create}>
+        <Button variant="primary" title="Starts a draft. Members see nothing until you commit it." busy={creating} onClick={create}>
           <PlusIcon />
           New drop
         </Button>
@@ -382,28 +384,30 @@ export function DropEditor({
           <Badge tone={state.tone}>{state.label}</Badge>
         </span>
       }
+      help={
+        isDraft
+          ? "Members see nothing until you commit it. Files upload as you add them."
+          : drop.original
+            ? "What the vault had before drops. Changes reach members as soon as they're saved; it's never marked New."
+            : "Changes reach members as soon as they're saved."
+      }
       action={
-        <Button variant="danger" busy={busy === "Deleting…"} onClick={remove} aria-label="Delete this drop">
+        <Button variant="danger" title="Delete this drop" busy={busy === "Deleting…"} onClick={remove} aria-label="Delete this drop">
           <Trash2Icon />
         </Button>
       }
     >
       <div className="space-y-4">
-        {isDraft ? (
-          <p className="text-xs text-muted-foreground">Members see nothing until you commit it. Files upload as you add them.</p>
-        ) : drop.original ? (
-          <p className="text-xs text-muted-foreground">What the vault had before drops. Changes reach members as soon as they&apos;re saved; it&apos;s never marked New.</p>
-        ) : (
+        {!isDraft && !drop.original && (
           <p className="text-xs text-muted-foreground">
-            {scheduled ? `Committed · goes out ${formatDropTime(drop.sendAt)}.` : `Committed · sent ${formatDropTime(drop.sendAt)}.`} Changes reach members as soon as
-            they&apos;re saved.
+            {scheduled ? `Committed · goes out ${formatDropTime(drop.sendAt)}.` : `Committed · sent ${formatDropTime(drop.sendAt)}.`}
           </p>
         )}
 
         {/* ── Banner ── */}
         <Field
           label="Banner"
-          hint={
+          help={
             drop.original
               ? "This drop's own: on its card in the member Drops window and above its vault (3:1 works best). Without one it uses the keystone's earlier vault banner, else its first photo or clip. Saves right away."
               : "This drop's own: on its card in the member Drops window and above its vault (3:1 works best). Without one it uses its first photo or clip. Saves right away."
@@ -414,20 +418,17 @@ export function DropEditor({
 
         {/* ── Details ── */}
         <div className="grid gap-4">
-          <Field label="Name" hint="Only here in the console; members see the banner, no titles or dates">
+          <Field label="Name" help="Only here in the console. Members see the banner, no titles or dates.">
             <Input placeholder="e.g. Night two, the full set" value={title} maxLength={DROP_LIMITS.title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
         </div>
 
         {/* ── Vault look ── */}
         <div className="grid gap-3 rounded-lg border p-3">
-          <div>
-            <span className="text-sm font-medium">Vault look</span>
-            <p className="mt-1 text-xs text-muted-foreground">
-              How this drop&apos;s vault looks to members. Without a background it uses the claim screen&apos;s; a color alone gives a solid page. Saved with the drop.
-            </p>
-          </div>
-          <Field label="Background">
+          <span className="text-sm font-medium">
+            <HelpLabel help="How this drop's vault looks to members. Without a background it uses the claim screen's; a color alone gives a solid page. Saved with the drop.">Vault look</HelpLabel>
+          </span>
+          <Field label="Background" help="An image or looping clip behind this drop's vault.">
             <MediaPicker slug={keystone.slug} media={look.background} onChange={(m) => setLookField({ background: m })} />
           </Field>
           <StyleControls
@@ -455,8 +456,13 @@ export function DropEditor({
 
         {/* ── Items ── */}
         <div>
-          <span className="text-sm font-medium">Upload items</span>
-          <p className="mt-1 text-xs text-muted-foreground">Photos, clips, audio notes and QR codes upload straight into this drop and appear in its gallery below.</p>
+          <span className="text-sm font-medium">
+            <HelpLabel
+              help={`Photos, clips, audio notes and QR codes upload straight into this drop and appear in its gallery below. Photos up to ${GALLERY_LIMITS.image.bytes / (1024 * 1024)} MB, clips up to ${GALLERY_LIMITS.video.seconds} s, audio up to ${GALLERY_LIMITS.audio.seconds / 60} min. Stored privately.`}
+            >
+              Upload items
+            </HelpLabel>
+          </span>
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -469,7 +475,7 @@ export function DropEditor({
               addFiles(e.dataTransfer.files);
             }}
             onClick={() => !busy && input.current?.click()}
-            className={`mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-6 text-center transition-colors ${
+            className={`mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-4 text-center transition-colors ${
               dragging ? "border-ring bg-secondary/50" : "border-input hover:border-ring hover:bg-secondary/30"
             }`}
           >
@@ -486,10 +492,6 @@ export function DropEditor({
             />
             <UploadIcon className="size-5 text-muted-foreground" />
             <p className="mt-2 text-sm font-medium">Drop photos, short clips or audio notes here, or click to add</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Photos up to {GALLERY_LIMITS.image.bytes / (1024 * 1024)} MB · clips up to {GALLERY_LIMITS.video.seconds} s · audio up to{" "}
-              {GALLERY_LIMITS.audio.seconds / 60} min · stored privately
-            </p>
           </div>
 
           {uploads.length > 0 && (
@@ -549,10 +551,10 @@ export function DropEditor({
             {qr ? (
               <div className="space-y-3 rounded-lg border p-3">
                 <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
-                  <Field label="QR link">
+                  <Field label="QR link" help="What the code opens when it's scanned. A full link, starting with https://.">
                     <Input type="url" inputMode="url" placeholder="https://" value={qr.url} maxLength={QR_LIMITS.url} onChange={(e) => setQr((q) => q && { ...q, url: e.target.value })} />
                   </Field>
-                  <Field label="Label">
+                  <Field label="Label" help="A short name for the card.">
                     <Input placeholder="e.g. Afterparty RSVP" value={qr.label} maxLength={QR_LIMITS.label} onChange={(e) => setQr((q) => q && { ...q, label: e.target.value })} />
                   </Field>
                 </div>
@@ -565,7 +567,7 @@ export function DropEditor({
                 </div>
               </div>
             ) : (
-              <Button onClick={() => setQr({ url: "", label: "", front: qrFrontDraft() })}>
+              <Button title="Adds a card members turn over to show a code, for a door, a form or a link." onClick={() => setQr({ url: "", label: "", front: qrFrontDraft() })}>
                 <QrCodeIcon />
                 Add a QR code
               </Button>
@@ -577,13 +579,13 @@ export function DropEditor({
         {gallery}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Who gets it">
+          <Field label="Who gets it" help="Every holder includes members who claim later. Chosen members sends it only to the people you tick.">
             <ToggleGroup type="single" variant="outline" size="sm" value={audience} onValueChange={(v) => v && setAudience(v as "all" | "chosen")} className="w-full">
               <ToggleGroupItem value="all" className="flex-1">Every holder</ToggleGroupItem>
               <ToggleGroupItem value="chosen" className="flex-1">Chosen members</ToggleGroupItem>
             </ToggleGroup>
           </Field>
-          <Field label="When" hint={timing === "later" ? "Your time zone. Members see it from then on." : undefined}>
+          <Field label="When" help="Now, or on a date and time you pick, in your time zone. Members see it from then on.">
             <div className="space-y-2">
               <ToggleGroup type="single" variant="outline" size="sm" value={timing} onValueChange={(v) => v && setTiming(v as "now" | "later")} className="w-full">
                 <ToggleGroupItem value="now" className="flex-1">{isDraft ? "On commit" : drop.original || !scheduled ? "Out now" : "Now"}</ToggleGroupItem>
@@ -596,10 +598,10 @@ export function DropEditor({
 
         {audience === "all" ? (
           <p className="text-xs text-muted-foreground">
-            Everyone who holds this keystone, including members who claim later. {active.length} member{active.length === 1 ? "" : "s"} today.
+            {active.length} member{active.length === 1 ? "" : "s"} today.
           </p>
         ) : listed.length === 0 ? (
-          <Notice tone="warn">No members yet. Chosen-member drops go to members listed on the Members tab.</Notice>
+          <Notice tone="warn">No members yet. Chosen-member drops go to members listed under Chips.</Notice>
         ) : (
           <div className="rounded-lg border">
             <div className="flex items-center justify-between border-b px-3 py-2 text-xs text-muted-foreground">
@@ -649,15 +651,15 @@ export function DropEditor({
         <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
           {busy ? <GlowBars size="sm" label={busy} className="text-muted-foreground" /> : problem && <span className="text-xs text-muted-foreground">{problem}</span>}
           {!isDraft && scheduled && (
-            <Button busy={busy === "Sending…"} disabled={!!busy || dirty} onClick={sendNow} title={dirty ? "Save your changes first" : undefined}>
+            <Button busy={busy === "Sending…"} disabled={!!busy || dirty} onClick={sendNow} title="Send it to members right away instead of waiting for its time.">
               Send now
             </Button>
           )}
-          <Button variant={isDraft ? "ghost" : "primary"} busy={busy === "Saving…"} disabled={!!busy || !dirty || !!problem} onClick={save}>
+          <Button variant={isDraft ? "ghost" : "primary"} title={isDraft ? "Keeps your work. Members still see nothing." : "Members see the changes as soon as they're saved."} busy={busy === "Saving…"} disabled={!!busy || !dirty || !!problem} onClick={save}>
             {isDraft ? "Save draft" : "Save changes"}
           </Button>
           {isDraft && (
-            <Button variant="primary" busy={busy === "Committing…"} disabled={!!busy || !!problem || items.length === 0} onClick={commit}>
+            <Button variant="primary" title={timing === "later" ? "Publishes it. Members see it from the time you set." : "Publishes it. Members see it right away."} busy={busy === "Committing…"} disabled={!!busy || !!problem || items.length === 0} onClick={commit}>
               <SendIcon />
               {timing === "later" ? "Commit and schedule" : "Commit"}
             </Button>

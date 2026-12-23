@@ -3,6 +3,7 @@
 import GlowBars from "@/components/GlowBars";
 import { useRef, useState, type DragEvent } from "react";
 import { UploadIcon, XIcon } from "lucide-react";
+import { HelpLabel } from "@/components/ui/tooltip";
 import type { useMediaUpload } from "./MediaPicker";
 
 /** The phone frame: the same size for every member-screen preview in the console. */
@@ -12,25 +13,24 @@ export const PHONE = "relative h-[460px] w-[252px] overflow-hidden rounded-[28px
 
 /**
  * A console card around a member-screen preview: title and save status, a
- * 252×460 phone with its caption, note and Save underneath, and the styling
+ * 252×460 phone with its caption and Save underneath, and the styling
  * controls in a column to the right of the phone (below it when the card is
  * too narrow). Used by the operator Appearance editors and the keystone
  * Customize tab.
  */
-export function PhoneCard({ id, title, caption, note, status, statusTone, actions, controls, children }: { id: string; title: string; caption: string; note?: React.ReactNode; status: string; statusTone: string; actions: React.ReactNode; controls?: React.ReactNode; children: React.ReactNode }) {
+export function PhoneCard({ id, title, caption, help, status, statusTone, actions, controls, children }: { id: string; title: string; caption: string; /** What it is and what it takes, shown when hovering the title. */ help?: string; status: string; statusTone: string; actions: React.ReactNode; controls?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex w-fit shrink-0 flex-wrap items-stretch gap-x-5 gap-y-4 rounded-xl border bg-white/[0.03] p-4">
       {/* Save sits at the bottom, so cards stretched to a shared height line up. */}
       <div className="flex flex-col gap-4">
         <div className="flex w-[252px] items-baseline justify-between gap-3">
-          <h3 id={id} className="text-[15px] font-semibold">{title}</h3>
+          <h3 className="text-[15px] font-semibold"><HelpLabel help={help}><span id={id}>{title}</span></HelpLabel></h3>
           <span role="status" className={`text-xs ${statusTone}`}>{status}</span>
         </div>
         <figure className="flex flex-col items-center gap-5 pt-1.5">
           <div className={PHONE}>{children}</div>
           <figcaption className="flex w-[252px] flex-col items-center gap-1.5 text-center">
             <span className="text-xs text-muted-foreground">{caption}</span>
-            {note && <span className="text-[11px] leading-snug text-muted-foreground/80">{note}</span>}
           </figcaption>
         </figure>
         <div className="mt-auto flex w-[252px] gap-2">{actions}</div>
@@ -128,8 +128,8 @@ const ITEM_BACKDROPS = [
  * appears, with its controls to the right. Pages (background, layout) are
  * edited in PhoneCards.
  */
-export function ItemCard({ id, title, caption, note, status, statusTone, actions, controls, direction = "row", item, children }: {
-  id: string; title: string; caption: string; note?: React.ReactNode; status: string; statusTone: string; actions: React.ReactNode; controls?: React.ReactNode;
+export function ItemCard({ id, title, caption, help, status, statusTone, actions, controls, direction = "row", item, children }: {
+  id: string; title: string; caption: string; /** What it is and what it takes, shown when hovering the title. */ help?: string; status: string; statusTone: string; actions: React.ReactNode; controls?: React.ReactNode;
   /** The two previews side by side (row) or one above the other (column, for wide items). */
   direction?: "row" | "column";
   /** The item, drawn once per backdrop. */
@@ -141,7 +141,7 @@ export function ItemCard({ id, title, caption, note, status, statusTone, actions
     <section aria-labelledby={id} className="flex w-fit shrink-0 flex-wrap items-stretch gap-x-5 gap-y-4 rounded-xl border bg-white/[0.03] p-4">
       <div className="flex flex-col gap-4">
         <div className="flex w-[252px] items-baseline justify-between gap-3">
-          <h3 id={id} className="text-[15px] font-semibold">{title}</h3>
+          <h3 className="text-[15px] font-semibold"><HelpLabel help={help}><span id={id}>{title}</span></HelpLabel></h3>
           <span role="status" className={`text-xs ${statusTone}`}>{status}</span>
         </div>
         <figure className="flex flex-col items-center gap-5 pt-1.5">
@@ -156,7 +156,6 @@ export function ItemCard({ id, title, caption, note, status, statusTone, actions
           </div>
           <figcaption className="flex w-[252px] flex-col items-center gap-1.5 text-center">
             <span className="text-xs text-muted-foreground">{caption}</span>
-            {note && <span className="text-[11px] leading-snug text-muted-foreground/80">{note}</span>}
           </figcaption>
         </figure>
         <div className="mt-auto flex w-[252px] gap-2">{actions}</div>

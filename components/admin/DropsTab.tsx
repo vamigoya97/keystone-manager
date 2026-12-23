@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button as UiButton } from "@/components/ui/button";
 import { Button, Field, Notice, Panel, useAdminApi } from "./ui";
 import { Input } from "@/components/ui/input";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 
 export type Measured = { width: number; height: number; duration?: number };
 
@@ -421,15 +422,25 @@ export default function DropsTab({
     <section aria-label="Gallery" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-medium">
-          Gallery{" "}
+          <HelpLabel
+            help={
+              items.length < 2
+                ? "What's in this drop, as members see it."
+                : galleryView === "order"
+                  ? "Members see items in this order, left to right and top to bottom; they pair up in rows. Drag to reorder. Select an item to give it a title or make it full width. Members only see titles, never file names. Changing the order resets any rows you set in Layout."
+                  : "Rows as members see them: drag beside an item to put it in that row (up to three), or between rows for full width."
+            }
+          >
+            Gallery
+          </HelpLabel>{" "}
           <span className="font-normal text-muted-foreground">
             · {items.length ? `${items.length} item${items.length === 1 ? "" : "s"}${summary ? ` · ${summary}` : ""}` : "no items yet"}
           </span>
         </span>
         {items.length > 1 && (
           <ToggleGroup type="single" variant="outline" size="sm" value={galleryView} onValueChange={(v) => v && setGalleryView(v as "order" | "layout")} aria-label="Gallery view">
-            <ToggleGroupItem value="order">Order</ToggleGroupItem>
-            <ToggleGroupItem value="layout">Layout</ToggleGroupItem>
+            <ToggleGroupItem value="order"><Tip text="Sort items and set titles."><span>Order</span></Tip></ToggleGroupItem>
+            <ToggleGroupItem value="layout"><Tip text="Choose which items share a row."><span>Layout</span></Tip></ToggleGroupItem>
           </ToggleGroup>
         )}
       </div>
@@ -440,13 +451,6 @@ export default function DropsTab({
             Discard
           </button>
         </Notice>
-      )}
-      {items.length > 1 && (
-        <p className="text-xs text-muted-foreground">
-          {galleryView === "order"
-            ? "Members see items in this order, left to right and top to bottom; they pair up in rows. Select an item to give it a title or make it full width. Members only see titles, never file names. Changing the order resets any rows you set in Layout."
-            : "Rows as members see them: drag beside an item to put it in that row (up to three), or between rows for full width."}
-        </p>
       )}
       {placeholders && <Notice tone="warn">These are placeholder photos. They&apos;ll be replaced by the first thing you add.</Notice>}
       {error && <Notice tone="bad">{error}</Notice>}
@@ -473,7 +477,7 @@ export default function DropsTab({
             title="Edit QR code" className="border-dashed" action={<UiButton variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</UiButton>}>
             <div className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
-                <Field label="QR link" hint="Changing it changes the code members scan">
+                <Field label="QR link" help="Changing it changes the code members scan.">
                   <Input
                     type="url"
                     inputMode="url"
@@ -483,7 +487,7 @@ export default function DropsTab({
                     onChange={(e) => setEditing((x) => x && { ...x, url: e.target.value })}
                   />
                 </Field>
-                <Field label="Label">
+                <Field label="Label" help="A short name for the card.">
                   <Input value={editing.label} maxLength={QR_LIMITS.label} onChange={(e) => setEditing((x) => x && { ...x, label: e.target.value })} />
                 </Field>
               </div>
@@ -539,14 +543,14 @@ export default function DropsTab({
       <div className="lg:sticky lg:top-20 lg:self-start">
         {many ? (
           <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && setScreen(v as "drops" | "drop")} className="mb-3" aria-label="Member screen">
-            <ToggleGroupItem value="drops">Drops window</ToggleGroupItem>
+            <ToggleGroupItem value="drops"><Tip text="Where members choose which drop to open."><span>Drops window</span></Tip></ToggleGroupItem>
             <ToggleGroupItem value="drop" disabled={!selected}>
-              This drop
+              <Tip text="The vault with the selected drop, as members who get it see it."><span>This drop</span></Tip>
             </ToggleGroupItem>
           </ToggleGroup>
         ) : (
           <p className="mb-3 text-xs text-muted-foreground">
-            {selected && !selected.original ? "The vault with this drop, as members who get it will see it while it's new" : "Vault preview · tap an item"}
+            <HelpLabel help={selected && !selected.original ? "The vault with this drop, as members who get it will see it while it's new. Tap an item to open it." : "The vault as members see it. Tap an item to open it."}>Vault preview</HelpLabel>
           </p>
         )}
         <PhonePreview>

@@ -128,8 +128,8 @@ export default function CustomizeTab({
   const statusTone = problem ? "text-rose" : dirty ? "text-amber" : saved ? "text-emerald" : "text-muted-foreground";
   const actions = (
     <>
-      <Button variant="primary" busy={saving} disabled={!dirty || bgUpload.busy || dropsUpload.busy} onClick={save} className="flex-1">Save customization</Button>
-      <Button disabled={!dirty || saving} onClick={() => { setTheme(keystone.theme ?? {}); setError(null); bgUpload.setError(null); dropsUpload.setError(null); }}>Reset</Button>
+      <Button variant="primary" busy={saving} disabled={!dirty || bgUpload.busy || dropsUpload.busy} onClick={save} className="flex-1" title="Saves this keystone's items and pages together. Members see it at once.">Save customization</Button>
+      <Button title="Go back to what was last saved." disabled={!dirty || saving} onClick={() => { setTheme(keystone.theme ?? {}); setError(null); bgUpload.setError(null); dropsUpload.setError(null); }}>Reset</Button>
     </>
   );
   const card = { status, statusTone, actions };
@@ -154,7 +154,7 @@ export default function CustomizeTab({
         id="customize-keystone-item"
         title="Keystone artwork"
         caption="Claim screen · My Keystones"
-        note="Corners, shadow and dial, the same on every page. On the claim screen the dial lights up when the member can act."
+        help="Corners, shadow and dial, the same on every page. On the claim screen the dial lights up when the member can act."
         {...card}
         item={() => <KeystoneItem keystone={keystone} look={look} />}
         controls={
@@ -177,7 +177,7 @@ export default function CustomizeTab({
         id="customize-drop-item"
         title="Drop cards"
         caption="Drops window"
-        note="Shape, corners, shadow and dial, the same on every page. Card media is each drop's banner (Drops tab)."
+        help="Shape, corners, shadow and dial, the same on every page. Card media is each drop's banner (Drops tab)."
         direction="column"
         {...card}
         item={() => <DropItem look={cards} banner={sampleBanner} palette={keystone.palette} />}
@@ -213,13 +213,7 @@ export default function CustomizeTab({
         id="customize-look"
         title="Claim Screen"
         caption="Member preview · Claim screen"
-        note={
-          <>
-            Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s
-            <br />
-            Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB · 9:16 works best. Keystone size is a share of the screen&apos;s width.
-          </>
-        }
+        help={`What members see when they tap their item. Click the preview or drop a file on it to set the background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to ${VIDEO_MAX_SECONDS} s and ${MEDIA_MAX_BYTES / (1024 * 1024)} MB. 9:16 works best.`}
         {...card}
         controls={
           <StyleControls
@@ -274,12 +268,7 @@ export default function CustomizeTab({
         id="customize-drops"
         title="Drops Window"
         caption="Member preview · Drops"
-        note={
-          <>
-            Shown when a member can open two or more drops. Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s; without one it uses the
-            claim screen&apos;s.
-          </>
-        }
+        help={`Shown when a member can open two or more drops. Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to ${VIDEO_MAX_SECONDS} s; without one it uses the claim screen's.`}
         {...card}
         controls={
           <StyleControls

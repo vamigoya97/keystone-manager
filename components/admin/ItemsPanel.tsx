@@ -7,6 +7,7 @@ import { Button as UiButton } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Badge, Button, Field, Notice, Panel, useAdminApi, useCopy } from "./ui";
 import { Input } from "@/components/ui/input";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 
 /**
  * Item batches that unlock this keystone. A batch of items unlocks several of
@@ -31,25 +32,22 @@ export default function ItemsPanel({
 
   return (
     <Panel
+      className="gap-1.5 py-3"
       title={
         <span>
           Multi-keystone items <span className="font-normal text-muted-foreground">· {batches.length}</span>
         </span>
       }
+      help={`Wristbands, pins or tickets whose chip unlocks ${keystone.name} together with other ${operator.name} keystones in one tap. Add keystones later and items already handed out unlock them too.`}
       action={
         editing === null && (
-          <Button className="h-8" disabled={tokens.length === 0} onClick={() => setEditing("new")}>
+          <Button className="h-8" title="A batch is a set of items that all unlock the same keystones, each with its own link." disabled={tokens.length === 0} onClick={() => setEditing("new")}>
             <PlusIcon />
             New item batch
           </Button>
         )
       }
     >
-      <p className="-mt-2 mb-3 text-sm text-muted-foreground">
-        Wristbands, pins or tickets whose chip unlocks {keystone.name} together with other {operator.name} keystones in
-        one tap. Add keystones later and items already handed out unlock them too.
-      </p>
-
       {editing !== null ? (
         <BatchEditor
           operator={operator}
@@ -62,24 +60,20 @@ export default function ItemsPanel({
           }}
           onCancel={() => setEditing(null)}
         />
-      ) : batches.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-input px-4 py-6 text-center text-sm text-muted-foreground">
-          No multi-keystone items include {keystone.name} yet.
-        </p>
-      ) : (
-        <div className="space-y-2">
+      ) : batches.length > 0 && (
+        <div className="mt-1 divide-y rounded-lg border">
           {batches.map((b) => (
             <button
               key={b.id}
               onClick={() => setEditing(b)}
-              className="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left hover:border-input hover:bg-secondary"
+              className="flex w-full items-center gap-3 px-3 py-1.5 text-left first:rounded-t-lg last:rounded-b-lg hover:bg-secondary"
             >
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-sm font-medium">{b.name}</span>
                   <Badge>{b.chipSecurity === "ntag424" ? "NTAG 424" : "Static"}</Badge>
                 </span>
-                <span className="mt-1 flex flex-wrap gap-1">
+                <span className="flex flex-wrap gap-1">
                   {b.tokens.map((slug, i) => (
                     <span key={slug} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">
                       {i === 0 && "★ "}
@@ -153,10 +147,10 @@ function BatchEditor({
   }
 
   return (
-    <div className="space-y-5">
-      <form onSubmit={save} className="space-y-4">
+    <div className="mt-1 space-y-4">
+      <form onSubmit={save} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
-          <Field label="Batch name">
+          <Field label="Batch name" help="Only you see it, to tell batches apart.">
             <Input
               autoFocus
 
@@ -168,7 +162,7 @@ function BatchEditor({
               placeholder="Sahar Camp 2026 wristbands"
             />
           </Field>
-          <Field label="ID" hint={<>Links open <span className="font-mono">/t/{id || "…"}</span></>}>
+          <Field label="ID" help="Part of every link in this batch. It can't change once the batch is made." hint={<>Links open <span className="font-mono">/t/{id || "…"}</span></>}>
             <Input
               className="font-mono"
               value={id}
@@ -182,10 +176,10 @@ function BatchEditor({
           </Field>
         </div>
 
-        <Field label="Unlocks" hint={`Only ${operator.name}'s keystones. ★ The first is where a tap lands; the rest are listed in its gallery.`}>
+        <Field label="Unlocks" help={`Only ${operator.name}'s keystones. ★ The first is where a tap lands; the rest are listed in its gallery.`}>
           <div className="space-y-1.5">
             {selected.map((slug, i) => (
-              <div key={slug} className="flex items-center gap-2 rounded-lg border bg-secondary/50 px-3 py-1.5">
+              <div key={slug} className="flex items-center gap-2 rounded-lg border bg-secondary/50 px-3 py-0.5">
                 <span className="w-4 text-sm text-foreground">{i === 0 ? "★" : i + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-sm">{bySlug.get(slug)?.name ?? slug}</span>
                 {bySlug.get(slug) && formatDates(bySlug.get(slug)!) && <Badge>{formatDates(bySlug.get(slug)!)}</Badge>}
@@ -200,6 +194,7 @@ function BatchEditor({
                 </UiButton>
               </div>
             ))}
+            <div className="flex flex-wrap gap-1.5">
             {tokens
               .filter((t) => !selected.includes(t.slug))
               .map((t) => (
@@ -207,17 +202,18 @@ function BatchEditor({
                   key={t.slug}
                   type="button"
                   onClick={() => toggle(t.slug)}
-                  className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-left text-sm text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                  title={formatDates(t) || undefined}
+                  className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-lg border border-dashed px-2.5 text-sm text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
                 >
                   <PlusIcon className="size-4" />
-                  <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                  {formatDates(t) && <Badge>{formatDates(t)}</Badge>}
+                  <span className="min-w-0 truncate">{t.name}</span>
                 </button>
               ))}
+            </div>
           </div>
         </Field>
 
-        <Field label="Chip type">
+        <Field label="Chip type" help="Static links work on NTAG 213/215 and can be written with any phone, but can be copied. NTAG 424 DNA chips sign every tap, so copies are rejected.">
           <ToggleGroup type="single" variant="outline" value={chip} onValueChange={(v) => v && setChip(v as ChipSecurity)} className="w-full">
             <ToggleGroupItem value="static" className="flex-1">
               Static links (NTAG 213/215)
@@ -277,12 +273,12 @@ function ItemLinks({ batchId }: { batchId: string }) {
 
   return (
     <div className="rounded-xl border bg-background p-4">
-      <div className="mb-3 text-xs text-muted-foreground">Item links</div>
+      <div className="mb-3 text-xs text-muted-foreground"><HelpLabel help="One link for each item. Write each one onto its item's chip.">Item links</HelpLabel></div>
       <div className="grid gap-3 sm:grid-cols-[1fr_90px_90px_2fr_auto] sm:items-end">
-        <Field label="ID prefix"><Input className="font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></Field>
-        <Field label="Start #"><Input type="number" min={0}  value={start} onChange={(e) => setStart(+e.target.value)} /></Field>
-        <Field label="Count"><Input type="number" min={1} max={1000}  value={count} onChange={(e) => setCount(+e.target.value)} /></Field>
-        <Field label="Public site URL"><Input className="font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} /></Field>
+        <Field label="ID prefix" help="Starts every item's ID, like ABC-0001."><Input className="font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></Field>
+        <Field label="Start #" help="The first item's number."><Input type="number" min={0}  value={start} onChange={(e) => setStart(+e.target.value)} /></Field>
+        <Field label="Count" help="How many links to make, up to 1000."><Input type="number" min={1} max={1000}  value={count} onChange={(e) => setCount(+e.target.value)} /></Field>
+        <Field label="Public site URL" help="The site the chips open. Must start with https://."><Input className="font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} /></Field>
         <Button variant="primary" busy={busy} onClick={generate}>Generate</Button>
       </div>
       {error && <div className="mt-3"><Notice tone="bad">{error}</Notice></div>}
@@ -352,17 +348,16 @@ function ItemNtagSheet({ batchId }: { batchId: string }) {
 
   return (
     <div className="rounded-xl border bg-background p-4">
-      <div className="mb-3 text-xs text-muted-foreground">Program NTAG 424 DNA items</div>
+      <div className="mb-3 text-xs text-muted-foreground"><HelpLabel help="Every chip in the batch is programmed the same way. Send the sheet to your chip supplier.">Program NTAG 424 DNA items</HelpLabel></div>
       {/* The hint sits under the whole row so the button lines up with the URL box, not the hint. */}
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[220px] flex-1">
-          <Field label="Public site URL">
+          <Field label="Public site URL" help="The site the chips open. Must start with https://.">
             <Input className="font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
           </Field>
         </div>
         <Button variant="primary" busy={busy} onClick={load} className="h-9">{sheet ? "Refresh sheet" : "Show programming sheet"}</Button>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Must be https://</p>
       {error && <div className="mt-3"><Notice tone="bad">{error}</Notice></div>}
       {sheet && (
         <div className="mt-4 space-y-3">

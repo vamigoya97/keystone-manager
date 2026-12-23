@@ -120,8 +120,8 @@ export default function OperatorAppearance({ operator, keystones, onSaved, child
   const statusTone = error ? "text-rose" : dirty ? "text-amber" : "text-muted-foreground";
   const actions = (
     <>
-      <Button variant="primary" busy={busy} disabled={!dirty || iconUpload.busy || bgUpload.busy || menuUpload.busy} onClick={save} className="flex-1">Save appearance</Button>
-      <Button disabled={!dirty || busy} onClick={reset}>Reset</Button>
+      <Button variant="primary" busy={busy} disabled={!dirty || iconUpload.busy || bgUpload.busy || menuUpload.busy} onClick={save} className="flex-1" title="Saves the logo, Main Menu and My Keystones together, for all of this operator's keystones.">Save appearance</Button>
+      <Button title="Go back to what was last saved." disabled={!dirty || busy} onClick={reset}>Reset</Button>
     </>
   );
   /** A preview's background: what members see, and the drop target that sets this page's own media. */
@@ -155,7 +155,7 @@ export default function OperatorAppearance({ operator, keystones, onSaved, child
       id="appearance-logo-item"
       title="Operator logo"
       caption="Main Menu"
-      note="PNG, JPG, WebP, GIF or AVIF · Click or drop on the preview. Corners, shadow and border, the same wherever the logo appears."
+      help="PNG, JPG, WebP, GIF or AVIF · Click or drop on the preview. Corners, shadow and border, the same wherever the logo appears."
       status={status}
       statusTone={statusTone}
       actions={actions}
@@ -202,13 +202,7 @@ export default function OperatorAppearance({ operator, keystones, onSaved, child
         id="appearance-main-menu"
         title="Main Menu"
         caption="Member preview · Operators"
-        note={
-          <>
-            Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s
-            <br />
-            Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB
-          </>
-        }
+        help={`Where members pick an operator. Click the preview or drop a file on it to set the background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to ${VIDEO_MAX_SECONDS} s and ${MEDIA_MAX_BYTES / (1024 * 1024)} MB.`}
         status={status}
         statusTone={statusTone}
         actions={actions}
@@ -264,15 +258,7 @@ export default function OperatorAppearance({ operator, keystones, onSaved, child
         id="appearance-my-keystones"
         title="My Keystones"
         caption="Member preview · My Keystones"
-        note={
-          <>
-            Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to {VIDEO_MAX_SECONDS}s
-            <br />
-            Up to {MEDIA_MAX_BYTES / (1024 * 1024)} MB
-            <br />
-            Each keystone&apos;s corners, shadow and dial are set under Items (Keystone artwork), the same on every page.
-          </>
-        }
+        help={`Every keystone of yours a member holds. Background: PNG, JPG, WebP, GIF, AVIF, or MP4/WebM up to ${VIDEO_MAX_SECONDS} s and ${MEDIA_MAX_BYTES / (1024 * 1024)} MB. Each keystone's corners, shadow and dial are set under Items (Keystone artwork), the same on every page.`}
         status={status}
         statusTone={statusTone}
         actions={actions}

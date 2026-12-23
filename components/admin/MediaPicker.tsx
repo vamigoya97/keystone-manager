@@ -91,9 +91,8 @@ export default function MediaPicker({
             if (f) upload(f);
           }}
         />
-        <Button busy={busy} onClick={() => input.current?.click()}>{media ? "Replace" : "Upload"}</Button>
+        <Button busy={busy} title={imageOnly ? "An image or GIF." : `An image, GIF, or MP4/WebM up to ${VIDEO_MAX_SECONDS} s.`} onClick={() => input.current?.click()}>{media ? "Replace" : "Upload"}</Button>
         {media && <Button onClick={() => onChange(undefined)}>Remove</Button>}
-        <span className="text-xs text-muted-foreground">{imageOnly ? "Image or GIF" : `Image, GIF, or MP4/WebM up to ${VIDEO_MAX_SECONDS}s`}</span>
       </div>
       {error && <p className="mt-2 text-sm text-rose">{error}</p>}
     </div>

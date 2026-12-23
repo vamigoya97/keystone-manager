@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpLabel } from "@/components/ui/tooltip";
 import { useState } from "react";
 import { ArrowDownAZIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpDownIcon, ArrowUpZAIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { KIND_LABEL, TITLE_LIMIT, canBeWide, formatDuration } from "@/lib/gallery";
@@ -174,14 +175,14 @@ export default function OrderGrid({
           </>
         ) : (
           <>
-            <span className="mr-1 text-muted-foreground">Drag to reorder, or click to select. Sort:</span>
-            <Button className="h-7 px-2" onClick={() => onArrange(sortByName(items, 1))} title="By file name, IMG_2 before IMG_10">
+            <span className="mr-1 text-muted-foreground"><HelpLabel help="Drag items to reorder them, or click to select one or more and move, title or widen them.">Sort</HelpLabel></span>
+            <Button className="h-7 px-2" onClick={() => onArrange(sortByName(items, 1))} title="By file name, with IMG_2 before IMG_10.">
               <ArrowDownAZIcon /> Name A–Z
             </Button>
-            <Button className="h-7 px-2" onClick={() => onArrange(sortByName(items, -1))}>
+            <Button className="h-7 px-2" onClick={() => onArrange(sortByName(items, -1))} title="By file name, last to first.">
               <ArrowUpZAIcon /> Name Z–A
             </Button>
-            <Button className="h-7 px-2" onClick={() => onArrange(reverseOrder(items))}>
+            <Button className="h-7 px-2" onClick={() => onArrange(reverseOrder(items))} title="Flips the current order.">
               <ArrowUpDownIcon /> Reverse
             </Button>
           </>
@@ -203,7 +204,7 @@ export default function OrderGrid({
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-2 py-1.5 text-xs">
           {one && galleryKind(one) !== "qr" && (
             <label className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="shrink-0 font-medium">Title</span>
+              <span className="shrink-0 font-medium"><HelpLabel help="Members see this name under the item. Leave it empty for none; they never see file names.">Title</HelpLabel></span>
               <input
                 value={one.title ?? ""}
                 maxLength={TITLE_LIMIT}
@@ -220,12 +221,12 @@ export default function OrderGrid({
           {widenable.length > 0 && (
             <label className="flex shrink-0 cursor-pointer items-center gap-1.5">
               <input type="checkbox" checked={allWide} onChange={(e) => setWide(e.target.checked)} className="size-3.5 accent-current" />
-              <span className="font-medium">Full width</span>
+              <span className="font-medium"><HelpLabel help="Gives the item a row of its own.">Full width</HelpLabel></span>
             </label>
           )}
           {one && galleryKind(one) === "audio" && (
             <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1.5" role="group" aria-label="Audio note colors">
-              <span className="font-medium">Colors</span>
+              <span className="font-medium"><HelpLabel help="This audio note's own colors. Standard uses the vault's.">Colors</HelpLabel></span>
               {AUDIO_COLORS.map(({ key, label, fallback }) => (
                 <label key={key} className="flex cursor-pointer items-center gap-1.5">
                   <input

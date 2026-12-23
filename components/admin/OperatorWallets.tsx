@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 import { useEffect, useState } from "react";
 import { ChevronDownIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import type { Operator } from "@/lib/keystones";
@@ -58,7 +59,7 @@ export function OperatorWalletsMenu({
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
-          <UiButton variant="outline" size="sm" className={cn("rounded-full", failed && "text-destructive", !failed && low && "text-amber")}>
+          <UiButton variant="outline" size="sm" aria-label="Wallets and balances" className={cn("rounded-full", failed && "text-destructive", !failed && low && "text-amber")}>
             <span aria-hidden className={cn("size-1.5 rounded-full", failed ? "bg-destructive" : low ? "bg-amber" : configured.length ? "bg-emerald" : "bg-muted-foreground")} />
             {configured.length === 0 ? (
               "No wallets"
@@ -79,7 +80,9 @@ export function OperatorWalletsMenu({
         <PopoverContent align="start" className="w-[22rem]">
           <div className="grid gap-4">
             <div className="text-sm text-muted-foreground">
-              Wallets for <span className="text-foreground">{operator.name}</span>
+              <HelpLabel help="These wallets sign this operator's contracts and mints, and pay the gas. Keep some ETH in each.">
+                <span>Wallets for <span className="text-foreground">{operator.name}</span></span>
+              </HelpLabel>
             </div>
             {NETWORK_IDS.map((id) => (
               <WalletCard key={id} network={id} enabled={nets[id].enabled} variable={nets[id].wallet} info={wallets?.[id]} />
@@ -126,14 +129,15 @@ function WalletCard({ network, enabled, variable, info }: { network: NetworkId; 
             {isLow(info) && <Badge tone="warn">Low</Badge>}
           </div>
           <p className="text-xs text-muted-foreground">
-            About <span className={isLow(info) ? "text-amber" : "text-foreground"}>{info.mintsRemaining?.toLocaleString() ?? "—"} mints</span> left
-            at current gas. Key from <span className="font-mono">{info.wallet}</span>.
+            <Tip text={`Estimated at the current gas price. The key comes from the server variable ${info.wallet}.`}><span className="cursor-help">About <span className={isLow(info) ? "text-amber" : "text-foreground"}>{info.mintsRemaining?.toLocaleString() ?? "—"} mints</span> left</span></Tip>
           </p>
           <div className="flex items-center gap-2">
-            <UiButton variant="outline" size="sm" className="flex-1 font-mono" onClick={() => copy(info.address)} title={`Copy address to fund it with ${net.chainName} ETH`}>
+            <Tip text={`Copy the address to fund it with ${net.chainName} ETH.`}>
+            <UiButton variant="outline" size="sm" className="flex-1 font-mono" onClick={() => copy(info.address)}>
               <CopyIcon />
               {copied === info.address ? "Copied" : shortAddr(info.address)}
             </UiButton>
+            </Tip>
             <UiButton variant="ghost" size="sm" asChild>
               <a href={info.explorerUrl} target="_blank" rel="noopener noreferrer">
                 Explorer
@@ -193,9 +197,7 @@ function NetworksDialog({ operator, onClose, onSaved }: { operator: Operator; on
         <DialogHeader>
           <DialogTitle>Networks &amp; wallets · {operator.name}</DialogTitle>
           <DialogDescription>
-            Choose where {operator.name} can deploy keystone contracts, and which wallet signs and pays gas on each. Keys stay in
-            the server&apos;s environment variables (on Vercel: Settings → Environment Variables, then redeploy). Here you only name
-            the variable.
+            Where {operator.name} can deploy, and the wallet that signs and pays gas on each network.
           </DialogDescription>
         </DialogHeader>
 
@@ -212,15 +214,17 @@ function NetworksDialog({ operator, onClose, onSaved }: { operator: Operator; on
                   />
                   <span className="grid gap-0.5">
                     <span className="text-sm font-medium">
-                      Deploy on {net.label} <span className="font-normal text-muted-foreground">· {net.chainName}</span>
+                      <HelpLabel help="Turning a network off only stops new deploys there; keystones already on it keep minting with the same wallet.">
+                        <span>Deploy on {net.label} <span className="font-normal text-muted-foreground">· {net.chainName}</span></span>
+                      </HelpLabel>
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className={cn("text-xs text-muted-foreground", id === "mainnet" && "text-amber")}>
                       {id === "mainnet" ? "Real ETH. Contracts are permanent." : "Test ETH, for trying keystones out."}
                     </span>
                   </span>
                 </label>
                 <div className="grid gap-1.5">
-                  <span className="text-xs font-medium text-muted-foreground">Wallet variable</span>
+                  <span className="text-xs font-medium text-muted-foreground"><HelpLabel help="The name of the server's environment variable that holds the wallet's key, never the key itself. On Vercel: Settings → Environment Variables, then redeploy.">Wallet variable</HelpLabel></span>
                   <Input
                     value={draft[id].wallet}
                     placeholder="WALLET_…"
@@ -247,8 +251,7 @@ function NetworksDialog({ operator, onClose, onSaved }: { operator: Operator; on
             );
           })}
           <p className="text-xs text-muted-foreground">
-            Turning a network off only stops new deploys there; keystones already on it keep minting with the same wallet. Each
-            contract is owned by the wallet that deployed it, so keep that wallet&apos;s variable unchanged while its keystones are live.
+            Each contract is owned by the wallet that deployed it, so keep that wallet&apos;s variable unchanged while its keystones are live.
           </p>
           {error && <Notice tone="bad">{error}</Notice>}
         </div>

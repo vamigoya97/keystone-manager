@@ -8,6 +8,7 @@ import { Alert as UiAlert, AlertDescription } from "@/components/ui/alert";
 import { Badge as UiBadge } from "@/components/ui/badge";
 import { Button as UiButton } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { HelpLabel, Tip, TooltipProvider } from "@/components/ui/tooltip";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export type AdminApi = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
@@ -65,16 +66,19 @@ export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 /** Wraps the console so shadcn/ui's theme applies to it and to its pop-ups. */
 export function ConsoleRoot({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("dark kit-shadcn min-h-[100dvh] bg-background text-foreground antialiased", className)}>{children}</div>;
+  return <div className={cn("dark kit-shadcn min-h-[100dvh] bg-background text-foreground antialiased", className)}><TooltipProvider>{children}</TooltipProvider></div>;
 }
 
 export function Panel({
   title,
+  help,
   action,
   children,
   className = "",
 }: {
   title?: React.ReactNode;
+  /** What this card is for, shown when hovering its title. */
+  help?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -83,7 +87,7 @@ export function Panel({
     <Card className={cn("gap-4 px-6", className)}>
       {(title || action) && (
         <div className="flex items-center justify-between gap-3">
-          {title && <CardTitle className="text-sm">{title}</CardTitle>}
+          {title && <CardTitle className="text-sm"><HelpLabel help={help}>{title}</HelpLabel></CardTitle>}
           {action}
         </div>
       )}
@@ -97,9 +101,10 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   busy?: boolean;
 };
 
-/** primary → shadcn default, ghost → outline, danger → outline in the destructive color. */
-export function Button({ variant = "ghost", busy, children, className = "", disabled, ...rest }: ButtonProps) {
+/** `title` explains the button on hover. primary → shadcn default, ghost → outline, danger → outline in the destructive color. */
+export function Button({ variant = "ghost", busy, children, className = "", disabled, title, ...rest }: ButtonProps) {
   return (
+    <Tip text={title}>
     <UiButton
       {...rest}
       size="sm"
@@ -110,23 +115,26 @@ export function Button({ variant = "ghost", busy, children, className = "", disa
       {busy && <GlowBars size="sm" decorative />}
       {children}
     </UiButton>
+    </Tip>
   );
 }
 
-/** A label above a control, with an optional description below. */
+/** A label above a control. `help` explains it on hover; `hint` stays visible below, for live state (counts, problems). */
 export function Field({
   label,
+  help,
   hint,
   children,
 }: {
   label: string;
+  help?: string;
   hint?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     // content-start: in a row of fields, a taller neighbour (one with a hint) mustn't push this input down.
     <label className="grid content-start gap-2">
-      <span className="text-sm leading-none font-medium select-none">{label}</span>
+      <span className="text-sm leading-none font-medium select-none"><HelpLabel help={help}>{label}</HelpLabel></span>
       {children}
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
     </label>
@@ -153,13 +161,13 @@ export function Notice({ tone = "neutral", children }: { tone?: "neutral" | "bad
 }
 
 /** The keystone's tab bar (Details, Customize, Gallery…). */
-export function TabBar<T extends string>({ tabs, value, onChange }: { tabs: readonly T[]; value: T; onChange: (t: T) => void }) {
+export function TabBar<T extends string>({ tabs, value, help, onChange }: { tabs: readonly T[]; value: T; help?: Partial<Record<T, string>>; onChange: (t: T) => void }) {
   return (
     <Tabs value={value} onValueChange={(v) => onChange(v as T)}>
       <TabsList>
         {tabs.map((t) => (
           <TabsTrigger key={t} value={t}>
-            {t}
+            <Tip text={help?.[t]}><span>{t}</span></Tip>
           </TabsTrigger>
         ))}
       </TabsList>

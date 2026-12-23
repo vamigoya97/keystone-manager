@@ -13,6 +13,7 @@ import type { Detail } from "./AdminApp";
 import { uploadImages } from "./DropsTab";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ExternalLinkIcon } from "lucide-react";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 import { Badge, Button, Notice, Panel, shortAddr, useAdminApi, useCopy } from "./ui";
 
 type Estimate = { gas: string; costEth: string; affordable: boolean; network?: NetworkId; from?: string; balanceEth?: string };
@@ -97,7 +98,10 @@ export function ArtworkPanel({
   }
 
   return (
-    <Panel title="Keystone artwork">
+    <Panel
+      title="Keystone artwork"
+      help={`An image, or a looping MP4/WebM up to ${VIDEO_MAX_SECONDS} s. Pinned publicly to IPFS; its content address (ipfs://…) is what gets committed on chain. A video is committed as animation_url, with its first frame as the image.`}
+    >
       <TokenCard keystone={preview} />
       <input
         ref={art}
@@ -116,6 +120,7 @@ export function ArtworkPanel({
         </Button>
         {keystone.tokenImage && (
           <Button
+            title="Remove your artwork and show the keystone's standard card instead."
             busy={busy === "placeholder"}
             onClick={() =>
               run("placeholder", async () =>
@@ -134,10 +139,6 @@ export function ArtworkPanel({
           <Notice tone="bad">{error}</Notice>
         </div>
       )}
-      <p className="mt-2 text-xs text-muted-foreground">
-        An image, or a looping MP4/WebM up to {VIDEO_MAX_SECONDS} s. Pinned publicly to IPFS; its content address
-        (ipfs://…) is what gets committed on chain. A video is committed as animation_url, with its first frame as the image.
-      </p>
     </Panel>
   );
 }
@@ -155,9 +156,9 @@ function ContractLinks({ address, network, deployTx, minted }: { address: string
   const opensea: [string, string][] = l.opensea
     ? [["Collection", l.opensea.collection], ...(minted > 0 ? ([["Keystone #1", l.opensea.token(1)]] as [string, string][]) : [])]
     : [];
-  const row = (name: string, links: [string, string][]) => (
+  const row = (name: string, links: [string, string][], help?: string) => (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="w-36 shrink-0 text-xs text-muted-foreground">{name}</span>
+      <span className="w-36 shrink-0 text-xs text-muted-foreground"><HelpLabel help={help}>{name}</HelpLabel></span>
       {links.map(([label, href]) => (
         <a key={label} href={href} target="_blank" rel="noopener noreferrer" className={link}>
           {label}
@@ -168,18 +169,17 @@ function ContractLinks({ address, network, deployTx, minted }: { address: string
   );
   return (
     <div className="mt-4 space-y-2 border-t pt-4 text-sm">
-      {row(l.scanName, scan)}
+      {row(l.scanName, scan, "A public block explorer: look up the contract, its holders and every transaction.")}
       {l.opensea ? (
         <>
-          {row("OpenSea", opensea)}
-          {minted === 0 && <p className="text-xs text-muted-foreground">OpenSea lists the collection once the first keystone is forged.</p>}
+          {row("OpenSea", opensea, minted === 0 ? "OpenSea lists the collection once the first keystone is forged." : undefined)}
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="w-36 shrink-0 text-xs text-muted-foreground">OpenSea</span>
-          <span className="text-xs text-muted-foreground">
-            OpenSea doesn&apos;t list testnets. The link appears here when keystones are deployed on Base mainnet.
+          <span className="w-36 shrink-0 text-xs text-muted-foreground">
+            <HelpLabel help="OpenSea doesn't list testnets. The link appears here when keystones are deployed on Base mainnet.">OpenSea</HelpLabel>
           </span>
+          <span className="text-xs text-muted-foreground">Mainnet only</span>
         </div>
       )}
     </div>
@@ -239,6 +239,10 @@ export default function ContractSection({
       {token.address && (
         <Panel
           title="Contract"
+          help={
+            "The keystone's contract on chain: every keystone members claim is minted from it." +
+            (token.owner ? ` Owned by ${shortAddr(token.owner)}, the operator's ${NETWORKS[tokenNetwork(token)].label} wallet at deploy, which signs mints and changes.` : "")
+          }
           action={
             <div className="flex gap-1.5">
               {onchain?.transferable === false && <Badge>Non-transferable</Badge>}
@@ -249,14 +253,14 @@ export default function ContractSection({
           }
         >
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-            <Stat label="Address">
+            <Stat label="Address" help="Where the contract lives on chain. Click to copy it.">
               <button onClick={() => copy(token.address!)} className="font-mono hover:text-foreground">
                 {copied === token.address ? "Copied" : shortAddr(token.address)}
               </button>
             </Stat>
-            <Stat label="Standard">{token.standard === "erc721" ? "ERC-721" : "ERC-20"}</Stat>
-            <Stat label="Symbol">${token.symbol}</Stat>
-            <Stat label="Minted">{tokenStats?.totalSupply ?? "—"}</Stat>
+            <Stat label="Standard" help="The kind of token. ERC-721 means each keystone is one of a kind.">{token.standard === "erc721" ? "ERC-721" : "ERC-20"}</Stat>
+            <Stat label="Symbol" help="The short ticker wallets show. Fixed when the contract is deployed.">${token.symbol}</Stat>
+            <Stat label="Minted" help="Keystones on chain now.">{tokenStats?.totalSupply ?? "—"}</Stat>
           </dl>
           {onchain && onchain.transferable !== null && (
             <TransferControl slug={keystone.slug} transferable={onchain.transferable} locked={!!onchain.transferRuleFrozen} onDone={done} />
@@ -272,12 +276,6 @@ export default function ContractSection({
             />
           )}
           {!tokenStats && <p className="mt-4 text-sm text-muted-foreground">Couldn&apos;t reach the network to read the contract.</p>}
-          {token.owner && (
-            <p className="mt-4 text-xs text-muted-foreground">
-              Owned by <span className="font-mono">{shortAddr(token.owner)}</span>, the operator&apos;s {NETWORKS[tokenNetwork(token)].label} wallet
-              at deploy. Mints and changes are signed by that wallet.
-            </p>
-          )}
           <ContractLinks address={token.address} network={tokenNetwork(token)} deployTx={token.deployTx} minted={Number(tokenStats?.totalSupply ?? 0)} />
           {/* Replacing the contract is part of this contract's details, last and closed until asked for. */}
           {createPass}
@@ -380,34 +378,29 @@ function CreatePass({
 
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
+  const about =
+    "Deploys a KeystonePass (ERC-721) owned by the operator's wallet on the network you pick: members claim for free and only the operator can mint. The saved details and artwork are stored in the contract itself, so wallets and marketplaces read the keystone straight from the chain. To change the text, edit Details above.";
   const action = !open && <Button onClick={() => setOpen(true)}>{replacing ? "New contract" : "Create"}</Button>;
   // A replacement sits inside the Contract card, under its details; a first contract gets its own card.
   const frame = (children: React.ReactNode) =>
     replacing ? (
       <section aria-labelledby="new-contract-heading" className="mt-4 border-t pt-4">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 id="new-contract-heading" className="text-sm font-medium">Deploy a new keystone contract</h3>
+          <h3 id="new-contract-heading" className="text-sm font-medium"><HelpLabel help={about}>Deploy a new keystone contract</HelpLabel></h3>
           {action}
         </div>
         {children}
       </section>
     ) : (
-      <Panel title="Create keystone contract" action={action}>
+      <Panel title="Create keystone contract" help={about} action={action}>
         {children}
       </Panel>
     );
 
   return frame(
     <>
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        Deploys a <span className="text-foreground">KeystonePass</span> (ERC-721) owned by the operator&apos;s
-        wallet on the network you pick: members claim for free and only the operator can mint. The saved details and artwork are{" "}
-        <span className="text-foreground">stored in the contract itself</span>, so wallets and marketplaces read
-        the keystone straight from the chain. To change the text, edit Details above.
-      </p>
-
       {open && (
-        <div className="mt-5 space-y-4">
+        <div className="space-y-4">
           {"error" in pass ? (
             <Notice tone="bad">{pass.error}</Notice>
           ) : (
@@ -419,7 +412,7 @@ function CreatePass({
             <Notice tone="warn">This operator has no network turned on. Add a wallet under Networks &amp; wallets, above the keystone list.</Notice>
           ) : (
             <div className="grid gap-2">
-              <span className="text-sm font-medium">Network</span>
+              <span className="text-sm font-medium"><HelpLabel help="Where the contract is deployed. Demo is a free test network; Mainnet is permanent and uses real ETH.">Network</HelpLabel></span>
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Network">
                 {networks.map((id) => (
                   <button
@@ -449,22 +442,15 @@ function CreatePass({
 
           <label className="flex cursor-pointer items-start gap-3 text-sm">
             <Checkbox className="mt-0.5" checked={!f.transferable} onCheckedChange={(c) => set("transferable", c !== true)} />
-            <span className="grid gap-1">
-              <span className="leading-none font-medium">Non-transferable keystones</span>
-              <span className="text-muted-foreground">
-                On by default: keystones stay in the wallet they&apos;re minted to — no selling, gifting or moving.
-                Enforced by the contract. Untick to allow transfers; you can change this later unless you lock it.
-              </span>
+            <span className="leading-none font-medium">
+              <HelpLabel help="On by default: keystones stay in the wallet they're minted to, with no selling, gifting or moving. Enforced by the contract. Untick to allow transfers; you can change this later unless you lock it.">Non-transferable keystones</HelpLabel>
             </span>
           </label>
 
           <label className="flex cursor-pointer items-start gap-3 text-sm">
             <Checkbox className="mt-0.5" checked={f.freeze} onCheckedChange={(c) => set("freeze", c === true)} />
-            <span className="grid gap-1">
-              <span className="leading-none font-medium">Lock metadata at deploy</span>
-              <span className="text-muted-foreground">
-                Name, artwork and text can never be changed. Leave off to edit later (you can still lock it any time).
-              </span>
+            <span className="leading-none font-medium">
+              <HelpLabel help="Name, artwork and text can never be changed. Leave off to edit later (you can still lock it any time).">Lock metadata at deploy</HelpLabel>
             </span>
           </label>
 
@@ -581,9 +567,9 @@ function OnchainMetadata({
   return (
     <div className="mt-5 space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">Committed on chain</span>
+        <span className="text-xs text-muted-foreground"><HelpLabel help="What wallets and marketplaces read from the contract now. Saving Details doesn't change it until you write them to the chain.">Committed on chain</HelpLabel></span>
         {!onchain.frozen && (
-          <Button className="h-8" busy={busy === "freeze"} onClick={() => send("freeze")}>
+          <Button className="h-8" title="Name, artwork and text on chain can never be changed again. This can't be undone." busy={busy === "freeze"} onClick={() => send("freeze")}>
             Lock forever
           </Button>
         )}
@@ -596,7 +582,7 @@ function OnchainMetadata({
             Details differ from the chain: <span className="text-foreground">{changed.join(", ")}</span>.
             {unsaved && " Save Details first."}
           </span>
-          <Button className="h-8" variant="primary" busy={busy === "update"} disabled={unsaved} onClick={() => send("update")}>
+          <Button className="h-8" variant="primary" title="Sends the saved Details to the contract. The operator's wallet pays gas." busy={busy === "update"} disabled={unsaved} onClick={() => send("update")}>
             Write details to chain
           </Button>
         </div>
@@ -645,24 +631,30 @@ function TransferControl({
   }
 
   return (
-    <div className="mt-5 rounded-xl border bg-background p-4">
+    <div className="mt-5 rounded-xl border bg-background px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Transfers</span>
+            <span className="text-xs text-muted-foreground">
+              <HelpLabel
+                help={
+                  transferable
+                    ? "Holders can sell, gift or move their keystone to another wallet."
+                    : "Keystones stay in the wallet they were minted to. You can still revoke by burning."
+                }
+              >
+                Transfers
+              </HelpLabel>
+            </span>
             {transferable ? <Badge tone="good">Allowed</Badge> : <Badge>Blocked</Badge>}
             {locked && <Badge>Locked forever</Badge>}
           </div>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            {transferable
-              ? "Holders can sell, gift or move their keystone to another wallet."
-              : "Keystones stay in the wallet they were minted to. You can still revoke by burning."}
-          </p>
         </div>
         {!locked && (
           <div className="flex gap-2">
             <Button
               className="h-8"
+              title={transferable ? "Keystones stay in the wallet they're in. Applies to every existing and future one." : "Let holders sell, gift or move their keystones."}
               busy={busy === "set"}
               onClick={() =>
                 send(
@@ -678,6 +670,7 @@ function TransferControl({
             </Button>
             <Button
               className="h-8"
+              title="Keep the transfer rule as it is for good. This can't be undone."
               busy={busy === "freeze"}
               onClick={() =>
                 send(
@@ -697,10 +690,10 @@ function TransferControl({
   );
 }
 
-function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+function Stat({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-xs text-muted-foreground"><HelpLabel help={help}>{label}</HelpLabel></dt>
       <dd className="mt-0.5">{children}</dd>
     </div>
   );

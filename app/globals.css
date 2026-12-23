@@ -238,6 +238,10 @@ html, body {
 .kit-shadcn [role="tab"]:focus-visible {
   outline: none;
 }
+/* Hover explanations never block what they cover. */
+[data-radix-popper-content-wrapper]:has([data-slot="tooltip-content"]) {
+  pointer-events: none;
+}
 
 
 /* ── Claim motion set (Plate, opt-in) ─────────────────────────────

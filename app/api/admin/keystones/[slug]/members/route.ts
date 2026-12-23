@@ -1,9 +1,28 @@
 import type { Address } from "viem";
-import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
+import { handleAuthError, memberPhones, requireKeystoneOperator } from "@/lib/auth";
 import { burnPass, passTokensOf } from "@/lib/chain";
 import { keystoneSigner } from "@/lib/signer";
 import { tokenNetwork } from "@/lib/networks";
-import { getKeystone, listMembers, removeMember, setMemberRevoked, canonicalSlug } from "@/lib/store";
+import { chipLinked } from "@/lib/keystones";
+import { getKeystone, listMembers, removeMember, setMemberRevoked, updateKeystone, canonicalSlug } from "@/lib/store";
+
+/**
+ * GET → { phones: { [wallet]: number }, failed }
+ * The phone each member signed in with, read from Privy (never stored here).
+ * Apart from the keystone itself so a slow lookup doesn't hold up the console.
+ */
+export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
+  try {
+    const slug = await canonicalSlug((await params).slug);
+    await requireKeystoneOperator(req, slug);
+    const members = await listMembers(slug);
+    const { phones, failed } = await memberPhones(members.map((m) => m.privyUserId));
+    const byWallet = Object.fromEntries(members.flatMap((m) => { const p = phones.get(m.privyUserId); return p ? [[m.address, p]] : []; }));
+    return Response.json({ phones: byWallet, failed }, { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    return handleAuthError(err);
+  }
+}
 
 /**
  * PATCH { address, action }
@@ -58,7 +77,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
       const r = await burn();
       burned = r.links;
       if (r.error) burnError = `Not released: their keystone wasn't burned (${r.error}), so they'd keep vault access. Release again to retry.`;
-      else await removeMember(slug, addr);
+      else {
+        const chipId = (await listMembers(slug)).find((m) => m.address === addr)?.chipId;
+        await removeMember(slug, addr);
+        // Their item was tapped, so its link is on a keystone: it goes back to "set", not to "new".
+        if (chipId && chipLinked(chipId)) {
+          await updateKeystone(slug, (e) => { e.chipsSet = { ...e.chipsSet, [chipId]: e.chipsSet?.[chipId] ?? new Date().toISOString() }; });
+        }
+      }
     } else return Response.json({ error: "Unknown action" }, { status: 400 });
 
     return Response.json({ members: await listMembers(slug), burned, burnError });

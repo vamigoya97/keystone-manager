@@ -19,9 +19,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 import { Badge, Button, ConsoleRoot, Field, Notice, TabBar, shortAddr, useAdminApi } from "./ui";
 import DropsTab from "./DropsTab";
-import MembersTab from "./MembersTab";
 import DetailsTab from "./DetailsTab";
 import CustomizeTab from "./CustomizeTab";
 import ItemsTab from "./ItemsTab";
@@ -50,8 +50,14 @@ export type Detail = {
   deployNetworks: NetworkId[];
 };
 
-const TABS = ["Details", "Items", "Drops", "Customize", "Members"] as const;
+const TABS = ["Details", "Drops", "Customize", "Chips"] as const;
 type Tab = (typeof TABS)[number];
+const TAB_HELP: Record<Tab, string> = {
+  Details: "The keystone's name, link, description, traits and artwork, and its contract.",
+  Chips: "Links for your chips, which ones are set or aligned, and the member behind each.",
+  Drops: "What members find in the vault: photos, clips, audio notes and QR codes, sent in drops.",
+  Customize: "How the keystone, its drop cards and each member page look.",
+};
 /** A new keystone has only Details until its first save. */
 const DRAFT_TABS = ["Details"] as const satisfies readonly Tab[];
 
@@ -329,6 +335,7 @@ export function OperatorConsole({
                         <button onClick={leaveDraft} className="underline underline-offset-4 hover:text-foreground">Discard</button>
                       </p>
                     ) : (
+                    <Tip text="Opens the keystone's page as members see it." side="right">
                     <a
                       href={`/x/${current.slug}`}
                       target="_blank"
@@ -338,9 +345,10 @@ export function OperatorConsole({
                       /x/{current.slug}
                       <ExternalLinkIcon className="size-3" />
                     </a>
+                    </Tip>
                     )}
                   </div>
-                  <TabBar tabs={draft ? DRAFT_TABS : TABS} value={draft ? "Details" : tab} onChange={setTab} />
+                  <TabBar tabs={draft ? DRAFT_TABS : TABS} value={draft ? "Details" : tab} help={TAB_HELP} onChange={setTab} />
                 </div>
 
                 {!draft && current.archivedAt && <ArchivedNotice keystone={current} onRestore={() => setArchived(false)} onDelete={() => setDeleting(true)} />}
@@ -351,7 +359,7 @@ export function OperatorConsole({
                   <div className="flex h-64 items-center justify-center rounded-xl border text-muted-foreground"><GlowBars /></div>
                 ) : tab === "Drops" ? (
                   <DropsTab detail={detail} onChange={onChange} />
-                ) : tab === "Items" ? (
+                ) : tab === "Chips" ? (
                   <ItemsTab
                     key={detail.keystone.slug}
                     detail={detail}
@@ -361,8 +369,6 @@ export function OperatorConsole({
                     onChange={onChange}
                     onItemsChange={loadOverview}
                   />
-                ) : tab === "Members" ? (
-                  <MembersTab detail={detail} onChange={onChange} />
                 ) : tab === "Details" ? (
                   <DetailsTab key={detail.keystone.slug} detail={detail} onChange={onChange} />
                 ) : (
@@ -379,13 +385,19 @@ export function OperatorConsole({
                           {(o) => (
                             <>
                               <section aria-labelledby="customize-items-heading">
-                                <h2 id="customize-items-heading" className="text-lg font-semibold tracking-tight">Items</h2>
-                                <p className="mt-1 text-sm text-muted-foreground">How the keystone artwork, its drop cards and {operator.name}&apos;s logo look, the same on every page they appear. The logo applies to all of {operator.name}&apos;s keystones.</p>
+                                <h2 className="text-lg font-semibold tracking-tight">
+                                  <HelpLabel help={`How the keystone artwork, its drop cards and ${operator.name}'s logo look, the same on every page they appear. The logo applies to all of ${operator.name}'s keystones.`}>
+                                    <span id="customize-items-heading">Items</span>
+                                  </HelpLabel>
+                                </h2>
                                 <div className="mt-5 flex flex-wrap items-stretch gap-4">{k.items}{o.items}</div>
                               </section>
                               <section aria-labelledby="customize-pages-heading" className="mt-10 border-t pt-8">
-                                <h2 id="customize-pages-heading" className="text-lg font-semibold tracking-tight">Pages</h2>
-                                <p className="mt-1 text-sm text-muted-foreground">Each page&apos;s background and layout. Claim Screen and Drops Window are this keystone&apos;s; Main Menu and My Keystones apply to all of {operator.name}&apos;s keystones.</p>
+                                <h2 className="text-lg font-semibold tracking-tight">
+                                  <HelpLabel help={`Each page's background and layout. Claim Screen and Drops Window are this keystone's; Main Menu and My Keystones apply to all of ${operator.name}'s keystones.`}>
+                                    <span id="customize-pages-heading">Pages</span>
+                                  </HelpLabel>
+                                </h2>
                                 <div className="mt-5 flex flex-wrap items-stretch gap-4">{k.pages}{o.pages}</div>
                               </section>
                             </>
@@ -500,7 +512,7 @@ function NewOperator({ onClose, onCreated }: { onClose: () => void; onCreated: (
               placeholder="GOAT community"
             />
           </Field>
-          <Field label="ID" hint="Used internally; lowercase letters, numbers and dashes">
+          <Field label="ID" help="Used internally. Lowercase letters, numbers and dashes.">
             <Input
               className="font-mono"
               value={id}
@@ -570,12 +582,8 @@ function NewKeystone({
           </Field>
           <Field
             label="URL name"
-            hint={
-              <>
-                Members&apos; link: <span className="font-mono">/x/{slug || "…"}</span>. It doesn&apos;t follow the name. You can change it until you make
-                chip links or deploy a contract; then it&apos;s permanent.
-              </>
-            }
+            help="The members' link. It doesn't follow the name. You can change it until you make chip links or deploy a contract; then it's permanent."
+            hint={<>Members&apos; link: <span className="font-mono">/x/{slug || "…"}</span></>}
           >
             <Input
               className="font-mono"

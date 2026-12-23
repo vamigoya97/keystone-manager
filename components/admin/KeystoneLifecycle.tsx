@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArchiveIcon, ArchiveRestoreIcon, EllipsisIcon, Trash2Icon } from "lucide-react";
 import type { Keystone } from "@/lib/keystones";
 import { Button as UiButton } from "@/components/ui/button";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -49,28 +50,34 @@ export function KeystoneActions({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <UiButton variant="ghost" size="icon" aria-label="Keystone actions" title="Keystone actions" disabled={busy}>
+          <UiButton variant="ghost" size="icon" aria-label="Keystone actions" disabled={busy}>
             <EllipsisIcon />
           </UiButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           {keystone.archivedAt ? (
             <>
+              <Tip side="right" text="Members can open and claim it again.">
               <DropdownMenuItem onSelect={() => setArchived(false)}>
                 <ArchiveRestoreIcon />
                 Restore
               </DropdownMenuItem>
+              </Tip>
               <DropdownMenuSeparator />
+              <Tip side="right" text="Removes the keystone, its member records and its vault files for good. You confirm first.">
               <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                 <Trash2Icon />
                 Delete…
               </DropdownMenuItem>
+              </Tip>
             </>
           ) : (
+            <Tip side="right" text="Hides it from members: they can't open its pages or claim it. Holders keep their tokens, and you can restore it.">
             <DropdownMenuItem onSelect={() => setArchived(true)}>
               <ArchiveIcon />
               Archive
             </DropdownMenuItem>
+            </Tip>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

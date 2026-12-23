@@ -5,6 +5,7 @@ import { Fragment } from "react";
 import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { formatDates, type Keystone, type KeystonePhase, type Operator } from "@/lib/keystones";
 import { cn } from "@/lib/utils";
+import { Tip } from "@/components/ui/tooltip";
 import { Button as UiButton } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -85,7 +86,7 @@ function KeystonePicker({
         <UiButton variant="outline" className="h-auto min-w-[260px] justify-start gap-3 px-3 py-2 text-left" aria-label="Keystone">
           {current ? <Thumb keystone={current} className="size-9 rounded-md" /> : <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground"><PlusIcon className="size-4" /></span>}
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-normal text-muted-foreground">Keystone</span>
+            <span className="block text-xs font-normal text-muted-foreground"><Tip text="The keystone you're working on. Open the list to switch, or to make a new one."><span>Keystone</span></Tip></span>
             <span className="block truncate text-sm font-semibold">{current?.name ?? (keystones.length ? "Choose a keystone" : "None yet")}</span>
           </span>
           <ChevronsUpDownIcon className="text-muted-foreground" />
@@ -149,7 +150,7 @@ function OperatorPicker({
         <UiButton variant="outline" className="h-auto min-w-[240px] justify-start gap-3 px-3 py-2 text-left" aria-label="Operator">
           {current && <Avatar operator={current} keystones={keystones} />}
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-normal text-muted-foreground">Operator</span>
+            <span className="block text-xs font-normal text-muted-foreground"><Tip text="The creator, community or brand that issues keystones. Open the list to switch, or to add one."><span>Operator</span></Tip></span>
             <span className="block truncate text-sm font-semibold">{current?.name ?? "Choose an operator"}</span>
           </span>
           <ChevronsUpDownIcon className="text-muted-foreground" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpLabel } from "@/components/ui/tooltip";
 import { useRef } from "react";
 import { BoldIcon, ItalicIcon, LinkIcon } from "lucide-react";
 import { QR_LIMITS, QR_TEXT_SIZE } from "@/lib/gallery";
@@ -101,7 +102,7 @@ export default function QrFrontFields({
   return (
     <div className="grid gap-4 sm:grid-cols-[1fr_168px]">
       <div className="min-w-0 space-y-3">
-        <Field label="Card front">
+        <Field label="Card front" help="What members see before they turn the card over to the code.">
           <ToggleGroup type="single" variant="outline" size="sm" value={draft.kind} onValueChange={(v) => v && set({ kind: v as QrFrontDraft["kind"] })} className="w-full">
             <ToggleGroupItem value="text" className="flex-1">Plain text</ToggleGroupItem>
             <ToggleGroupItem value="rich" className="flex-1">Rich text</ToggleGroupItem>
@@ -109,7 +110,7 @@ export default function QrFrontFields({
           </ToggleGroup>
         </Field>
         {draft.kind === "text" && (
-          <Field label="Front text" hint={`Optional, up to ${QR_LIMITS.text} characters. Holders tap the card to turn it over to the code.`}>
+          <Field label="Front text" help={`Optional, up to ${QR_LIMITS.text} characters. Holders tap the card to turn it over to the code.`}>
             <Textarea
               className="h-20 resize-none py-2"
               placeholder="e.g. Show this at the door on night two for early entry."
@@ -120,7 +121,7 @@ export default function QrFrontFields({
           </Field>
         )}
         {draft.kind === "rich" && (
-          <Field label="Front text" hint={`Up to ${RICH_LIMIT} characters. **bold**, *italic*, [link](https://…); Enter for a new line.`}>
+          <Field label="Front text" help={`Up to ${RICH_LIMIT} characters. **bold**, *italic*, [link](https://…); Enter for a new line.`}>
             <div className="space-y-1.5">
               <div className="flex gap-1">
                 <Button className="h-7 px-2" aria-label="Bold" title="Bold" onClick={() => wrap("**", "**", "bold")}>
@@ -145,7 +146,7 @@ export default function QrFrontFields({
           </Field>
         )}
         {draft.kind === "media" && (
-          <Field label="Front media" hint="Shown square, cropped from the centre. Clips play muted on loop; members who ask for less motion see the first frame.">
+          <Field label="Front media" help="Shown square, cropped from the centre. Clips play muted on loop; members who ask for less motion see the first frame.">
             <MediaPicker slug={slug} media={draft.media} onChange={(m) => set({ media: m })} />
           </Field>
         )}
@@ -159,7 +160,7 @@ export default function QrFrontFields({
               <Slider className="py-2" min={QR_TEXT_SIZE.min} max={QR_TEXT_SIZE.max} step={5} value={[size]} onValueChange={([v]) => setCard({ textSize: v })} aria-label="Card text size" />
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium">Background</span>
+              <span className="font-medium"><HelpLabel help="Text turns light on dark backgrounds. The code side stays black on white so it always scans.">Background</HelpLabel></span>
               <span className="flex items-center gap-2">
                 {draft.card.background && (
                   <button type="button" onClick={() => setCard({ background: undefined })} className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
@@ -176,19 +177,17 @@ export default function QrFrontFields({
                 />
               </span>
             </div>
-            <p className="text-muted-foreground">Text turns light on dark backgrounds. The code side stays black on white so it always scans.</p>
           </div>
         )}
       </div>
       <div className="space-y-1.5">
-        <span className="text-xs font-medium text-muted-foreground">Preview</span>
+        <span className="text-xs font-medium text-muted-foreground"><HelpLabel help="Tap the card to turn it over.">Preview</HelpLabel></span>
         <div
           style={{ ...PLATE, ...ON_DARK }}
           className="overflow-hidden rounded-lg bg-[#0E0E0E] text-[var(--p-ink)] [font-family:var(--font-plate),system-ui,sans-serif] antialiased"
         >
           <QrCard key={`${draft.kind}:${draft.media?.src ?? ""}`} item={preview} className="aspect-square w-full" />
         </div>
-        <span className="block text-[11px] text-muted-foreground">Tap to turn the card over</span>
       </div>
     </div>
   );

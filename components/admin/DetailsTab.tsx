@@ -9,6 +9,7 @@ import { LockIcon, PlusIcon, XIcon } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button, Field, Notice, Panel, useAdminApi } from "./ui";
 import { Input } from "@/components/ui/input";
+import { HelpLabel, Tip } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 
 /**
@@ -98,13 +99,13 @@ export default function DetailsTab({
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
       <div className="min-w-0 space-y-4">
         <form onSubmit={save}>
-          <Panel title="Details">
+          <Panel title="Details" help="What members, wallets and marketplaces read about this keystone. The contract is made from the saved details.">
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                <Field label="Name" hint="Change it any time; the link stays the same.">
+                <Field label="Name" help="Change it any time; the link stays the same.">
                   <Input value={form.name} maxLength={PASS_LIMITS.name} onChange={(e) => set("name", e.target.value)} />
                 </Field>
-                <Field label="Symbol" hint={symbolLocked ? "Fixed by the deployed contract" : undefined}>
+                <Field label="Symbol" help={symbolLocked ? "The short ticker wallets show. Fixed by the deployed contract." : "The short ticker wallets show, like AYLLU. Fixed once a contract is deployed."}>
                   <Input
                     className="font-mono uppercase"
                     value={form.symbol}
@@ -121,7 +122,7 @@ export default function DetailsTab({
                 valid={slugValid}
                 onChange={(v) => set("slug", v)}
               />
-              <Field label="Description" hint={`${form.description.length}/${PASS_LIMITS.description}`}>
+              <Field label="Description" help="What holders get access to. Shown to members and committed in the contract." hint={`${form.description.length}/${PASS_LIMITS.description}`}>
                 <Textarea
                   className="min-h-[96px] resize-y"
                   value={form.description}
@@ -145,7 +146,7 @@ export default function DetailsTab({
               {error && <Notice tone="bad">{error}</Notice>}
               <div className="flex items-center justify-end gap-3 pt-1">
                 {saved && !unsaved && <span className="text-sm text-foreground">Saved</span>}
-                <Button type="submit" variant="primary" busy={busy}>
+                <Button type="submit" variant="primary" busy={busy} title={onSaveNew ? "Creates the keystone." : "Saves to the app at once. The contract keeps its own copy until you write details to the chain."}>
                   Save details
                 </Button>
               </div>
@@ -202,14 +203,11 @@ function LinkField({
   if (lock) {
     return (
       <div className="grid gap-1.5">
-        <span className="text-sm font-medium">Link</span>
+        <span className="text-sm font-medium"><HelpLabel help={`Permanent. ${lock} Chips are programmed with this link and the contract records it, so it can't change. The name can.`}>Link</HelpLabel></span>
         <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 font-mono text-sm">
           <LockIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           /x/{value}
         </div>
-        <p className="text-xs text-muted-foreground">
-          Permanent. {lock} Chips are programmed with this link and the contract records it, so it can&apos;t change. The name can.
-        </p>
       </div>
     );
   }
@@ -217,14 +215,13 @@ function LinkField({
   return (
     <Field
       label="Link"
+      help="Where members' chips open. You can change it until you make chip links or deploy a contract. After that it's permanent."
       hint={
         !valid ? (
           <span className="text-destructive">Lowercase letters, numbers and dashes only.</span>
         ) : changing ? (
           <>Saving moves it from /x/{saved}, and the old link stops working.</>
-        ) : (
-          <>You can change it until you make chip links or deploy a contract. After that it&apos;s permanent.</>
-        )
+        ) : undefined
       }
     >
       <div className="flex items-center rounded-md border focus-within:ring-[3px] focus-within:ring-ring/50">
@@ -288,13 +285,13 @@ function TraitsField({
 
   return (
     <div>
-      <span className="mb-2 block text-sm leading-none font-medium">Traits</span>
+      <span className="mb-2 block text-sm leading-none font-medium"><HelpLabel help={`Committed as attributes in the contract: Location and dates first, then your traits (up to ${TRAIT_LIMITS.count}). Dates also decide Upcoming, Live and Past.`}>Traits</HelpLabel></span>
       <div className="space-y-2">
         {BUILT_INS.filter((b) => shown.has(b.key)).map((b) => (
           <div key={b.key} className="grid grid-cols-[1fr_1fr_104px_auto] gap-2">
-            <span className={label} title="Set by the app; also used for ordering and Live / Upcoming labels">
-              {b.label}
-            </span>
+            <Tip text="Set by the app. Also used for ordering and the Live and Upcoming labels.">
+              <span className={label}>{b.label}</span>
+            </Tip>
             {b.key === "location" ? (
               <Input
                 aria-label="Location"
@@ -370,10 +367,6 @@ function TraitsField({
           </Button>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Committed as attributes in the contract: Location and dates first, then your traits (up to {TRAIT_LIMITS.count}). Dates also decide Upcoming,
-        Live and Past.
-      </p>
     </div>
   );
 }

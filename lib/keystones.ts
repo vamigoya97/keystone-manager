@@ -257,8 +257,19 @@ export interface Keystone {
    * restored or deleted, and are hidden from members: their pages 404 and taps can't claim.
    */
   archivedAt?: string;
-  /** When chip links bound to its URL were first generated (Items tab). Locks the link. */
+  /** When chip links bound to its URL were first generated (Chips tab). Locks the link. */
   chipsIssuedAt?: string;
+  /**
+   * Every batch of static chip links made in the console, oldest first. Links are signed
+   * from the chip ID, so the console rebuilds each URL from these; nothing secret is stored.
+   * Operator-only: never sent to member pages.
+   */
+  chipRuns?: ChipRun[];
+  /**
+   * Chip ID → when the operator marked its link as set to a physical keystone (ISO). The app
+   * can't see a link being written, so this is their own record. Operator-only, like chipRuns.
+   */
+  chipsSet?: Record<string, string>;
   /** Burns and the contract handover done while deleting it, so a retry picks up where it left off. */
   retired?: { burned: number; renounceTx?: string };
 }
@@ -339,9 +350,22 @@ export interface ClaimStyle {
 }
 
 /** What non-holders may see: everything except the gallery itself. */
-export type PublicKeystone = Omit<Keystone, "gallery" | "drops"> & { galleryCount: number };
+export type PublicKeystone = Omit<Keystone, "gallery" | "drops" | "chipRuns" | "chipsSet"> & { galleryCount: number };
 
-export function toPublic({ gallery, drops: _d, previousSlugs: _p, chipScope: _c, ...rest }: Keystone): PublicKeystone {
+/** One "Add links" batch: chip IDs prefix + start … start + count - 1 (4-digit numbers), opening baseUrl. */
+export interface ChipRun {
+  prefix: string;
+  start: number;
+  count: number;
+  baseUrl: string;
+  createdAt: string;
+}
+
+/** Chip IDs a run made, in order. */
+export const runChipIds = (r: Pick<ChipRun, "prefix" | "start" | "count">) =>
+  Array.from({ length: r.count }, (_, i) => `${r.prefix}${String(r.start + i).padStart(4, "0")}`);
+
+export function toPublic({ gallery, drops: _d, previousSlugs: _p, chipScope: _c, chipRuns: _r, chipsSet: _s, ...rest }: Keystone): PublicKeystone {
   return { ...rest, galleryCount: gallery.filter((g) => !g.dropId).length };
 }
 
