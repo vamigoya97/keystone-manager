@@ -52,7 +52,7 @@ other ports.
 | Variable | Purpose |
 | --- | --- |
 | `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Privy auth (client + server token verification) |
-| `OPERATOR_EMAILS` | Comma-separated operator emails for `/operator`. Operators sign in by email only, on an account with no phone linked; keystone holders by SMS or email (`lib/signIn.ts`) |
+| `OPERATOR_EMAILS` | Comma-separated operator emails for `/operator`. Operators sign in by email only; keystone holders by SMS or email (`lib/signIn.ts`) |
 | `PRIVATE_KEY` | Original operator wallet; the default for operators without network settings |
 | `WALLET_*` | Per-operator wallets per network (e.g. `WALLET_ACME_MAINNET`), named in the console under Networks & wallets |
 | `RPC_URL_DEMO`, `RPC_URL_MAINNET` | Optional RPC URLs (recommended for mainnet; the public endpoints rate-limit) |

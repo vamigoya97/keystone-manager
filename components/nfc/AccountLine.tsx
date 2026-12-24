@@ -6,7 +6,7 @@ import { useLinkAccount, usePrivy } from "@privy-io/react-auth";
 /**
  * Who is signed in, at the foot of My Keystones. A member can add their other sign-in (email or
  * phone) here, so either one opens the same account and wallet. Operators aren't offered a phone:
- * an account with one can't open the console (lib/auth.ts).
+ * a text-message code would then open the console too (lib/auth.ts).
  */
 export default function AccountLine({ operator = false }: { operator?: boolean }) {
   const { user, logout } = usePrivy();

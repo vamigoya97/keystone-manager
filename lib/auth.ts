@@ -117,17 +117,16 @@ export async function memberContacts(userIds: string[]): Promise<{ contacts: Map
  * Operators sign in by email only (the console opens Privy with email alone,
  * lib/signIn.ts), listed in env as one shared allowlist:
  *   OPERATOR_EMAILS=ops@example.com,other@example.com
- * Phone numbers and wallets never open the console: SMS sign-in is for keystone
- * holders, and a SIM swap shouldn't reach contracts or the gas wallet. Members can link a phone
- * and an email to one account, and then a text-message code opens it, so an account with a phone
- * is never an operator, even with a listed email.
+ * A phone number or wallet alone never opens the console. An account can hold both a listed
+ * email and a phone, though, and then a text-message code opens it too: existing operators have
+ * such accounts, so they're allowed, but My Keystones doesn't offer operators to add a phone.
  */
 export function isOperator(user: AuthedUser): boolean {
   const emails = (process.env.OPERATOR_EMAILS || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  return !user.phone && !!user.email && emails.includes(user.email.toLowerCase());
+  return !!user.email && emails.includes(user.email.toLowerCase());
 }
 
 export async function requireOperator(req: Request): Promise<AuthedUser> {
