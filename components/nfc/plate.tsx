@@ -1210,7 +1210,9 @@ function QrMark({ className = "" }: { className?: string }) {
  * reach and sticky so it stays put while the page scrolls. No fill or border;
  * a larger, heavier arrow with a soft dark glow so it reads on any background.
  */
-function BackArrow({ href, onClick, label }: {
+function BackArrow({ href, onClick, label, flush = false }: {
+  /** Sits right under what's above it, instead of taking the free space. */
+  flush?: boolean;
   href?: string;
   onClick?: () => void;
   label: string;
@@ -1220,7 +1222,7 @@ function BackArrow({ href, onClick, label }: {
   );
   const cls = "group pointer-events-auto flex h-12 w-12 items-center justify-center text-[var(--p-ink)] hover:no-underline focus-visible:outline-offset-2";
   return (
-    <div className="pointer-events-none sticky bottom-0 mt-auto flex items-center justify-end px-4 pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]">
+    <div className={`pointer-events-none sticky bottom-0 ${flush ? "" : "mt-auto"} flex items-center justify-end px-4 pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]`}>
       {href ? (
         <Link href={href} aria-label={label} className={cls}>{arrow}</Link>
       ) : (
@@ -1292,6 +1294,7 @@ export function PlateHome({
   background,
   backHref,
   look,
+  account,
 }: {
   state: "loading" | "signed-out" | "ready";
   keystones: MemberKeystone[];
@@ -1302,6 +1305,8 @@ export function PlateHome({
   backHref?: string;
   /** The operator's My Keystones styling; missing → standard look. */
   look?: KeystonesStyle;
+  /** Who is signed in (AccountLine), at the foot once loaded. */
+  account?: React.ReactNode;
 }) {
   const reduceMotion = useMotionReducedMotion();
   const style = keystonesStyle(look);
@@ -1371,7 +1376,19 @@ export function PlateHome({
             ))}
           </div>
         )}
-        {backHref && <BackArrow href={backHref} label="Back to Operators" />}
+        {account && state === "ready" && (
+          // A row of keystones centres itself in the space left, so there the line just follows it.
+          <div className={`${row && !backHref ? "" : "mt-auto"} pt-4 ${backHref ? "" : "pb-[max(20px,calc(env(safe-area-inset-bottom)+12px))]"}`}>
+            {/* Over a picture or video the line gets its own dark glass, so it reads on any of them. */}
+            <div
+              className={background ? "mx-auto w-fit max-w-[calc(100%-32px)] rounded-[18px] bg-black/55 py-2 backdrop-blur-md" : undefined}
+              style={background ? ({ "--p-ink": "#fff", "--p-slate": "rgb(255 255 255 / 0.85)", "--p-alert": "#f0a595" } as React.CSSProperties) : undefined}
+            >
+              {account}
+            </div>
+          </div>
+        )}
+        {backHref && <BackArrow href={backHref} label="Back to Operators" flush={!!account && state === "ready"} />}
       </div>
     </div>
   );

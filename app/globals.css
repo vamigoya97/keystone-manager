@@ -496,6 +496,8 @@ html, body {
   opacity: 0.55;
 }
 
+/* Members: Privy lists email first; the open phone field goes above "Continue with Email". */
+#privy-modal-content [class*="LoginMethodContainer-"] > :has(input[type="tel"]) { order: -1; }
 #privy-modal-content [class*="LoginMethodButton-"] { border-radius: 14px; }
 #privy-modal-content [class*="LoginMethodButton-"]:hover { border-color: rgb(255 255 255 / 0.4); background-color: rgb(255 255 255 / 0.12); }
 #privy-modal-content [class*="LoginMethodIconWrapper-"] { border-radius: 10px; background-color: rgb(255 255 255 / 0.1); }

@@ -168,7 +168,7 @@ paid by the operator wallet, with an explorer link:
 | | Members | Operators |
 |---|---|---|
 | Entry | `/` (member home), `/x/<slug>`, chip taps | `/manager` |
-| Sign-in | Privy: SMS for holders, email for operators | Privy, **and** on the server allowlist (`OPERATOR_EMAILS`) |
+| Sign-in | Privy: SMS or email code | Privy, **and** on the server allowlist (`OPERATOR_EMAILS`) |
 | API | `/api/k/*`, `/api/me/*`, `/api/tap`, `/api/items` | `/api/admin/*` |
 
 The operator page shell is public, but it holds no data or secrets. Everything it shows or changes goes

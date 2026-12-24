@@ -74,39 +74,43 @@ export async function getUser(req: Request): Promise<AuthedUser> {
   return { userId, wallets, phone: user.phone?.number, email: user.email?.address?.toLowerCase() };
 }
 
-/** Sign-in phone per Privy user, kept in memory only: Keystone's own records never hold a copy. */
-const phoneCache = new Map<string, { phone: string | null; at: number }>();
-const PHONE_TTL_MS = 10 * 60_000;
+/** What a member signs in with: a phone, an email, or both once linked. */
+export type MemberContact = { phone?: string; email?: string };
+
+/** Sign-in contacts per Privy user, kept in memory only: Keystone's own records never hold a copy. */
+const contactCache = new Map<string, { contact: MemberContact; at: number }>();
+const CONTACT_TTL_MS = 10 * 60_000;
 
 /**
- * The phone number each member signs in with, for the operator console. Users without
- * one (email sign-ins) map to null; `failed` counts the lookups Privy didn't answer.
+ * The phone number and/or email each member signs in with, for the operator console. Users
+ * with neither map to an empty object; `failed` counts the lookups Privy didn't answer.
  * A few at a time, since Privy rate-limits them.
  */
-export async function memberPhones(userIds: string[]): Promise<{ phones: Map<string, string | null>; failed: number }> {
-  const phones = new Map<string, string | null>();
+export async function memberContacts(userIds: string[]): Promise<{ contacts: Map<string, MemberContact>; failed: number }> {
+  const contacts = new Map<string, MemberContact>();
   const queue: string[] = [];
   for (const id of new Set(userIds)) {
-    const hit = phoneCache.get(id);
-    if (hit && Date.now() - hit.at < PHONE_TTL_MS) phones.set(id, hit.phone);
+    const hit = contactCache.get(id);
+    if (hit && Date.now() - hit.at < CONTACT_TTL_MS) contacts.set(id, hit.contact);
     // Records an operator made by hand carry no Privy user.
     else if (id.startsWith("did:privy:")) queue.push(id);
-    else phones.set(id, null);
+    else contacts.set(id, {});
   }
   let failed = 0;
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
       try {
-        const phone = (await fetchUser(id)).phone?.number ?? null;
-        phoneCache.set(id, { phone, at: Date.now() });
-        phones.set(id, phone);
+        const user = await fetchUser(id);
+        const contact = { phone: user.phone?.number, email: user.email?.address };
+        contactCache.set(id, { contact, at: Date.now() });
+        contacts.set(id, contact);
       } catch {
         failed++;
       }
     }
   };
   await Promise.all(Array.from({ length: 5 }, worker));
-  return { phones, failed };
+  return { contacts, failed };
 }
 
 /**
@@ -114,14 +118,16 @@ export async function memberPhones(userIds: string[]): Promise<{ phones: Map<str
  * lib/signIn.ts), listed in env as one shared allowlist:
  *   OPERATOR_EMAILS=ops@example.com,other@example.com
  * Phone numbers and wallets never open the console: SMS sign-in is for keystone
- * holders, and a SIM swap shouldn't reach contracts or the gas wallet.
+ * holders, and a SIM swap shouldn't reach contracts or the gas wallet. Members can link a phone
+ * and an email to one account, and then a text-message code opens it, so an account with a phone
+ * is never an operator, even with a listed email.
  */
 export function isOperator(user: AuthedUser): boolean {
   const emails = (process.env.OPERATOR_EMAILS || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  return !!user.email && emails.includes(user.email.toLowerCase());
+  return !user.phone && !!user.email && emails.includes(user.email.toLowerCase());
 }
 
 export async function requireOperator(req: Request): Promise<AuthedUser> {

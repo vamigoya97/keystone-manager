@@ -47,7 +47,7 @@ export function useKeystones() {
   const authedFetch = useAuthedFetch();
   const userId = user?.id;
   // Key the response by account so a new login never sees the previous holder's list.
-  const [snapshot, setSnapshot] = useState<{ userId?: string; keystones: MemberKeystone[] | null; error: string | null }>({ keystones: null, error: null });
+  const [snapshot, setSnapshot] = useState<{ userId?: string; keystones: MemberKeystone[] | null; operator?: boolean; error: string | null }>({ keystones: null, error: null });
   useEffect(() => {
     if (!ready || !authenticated || !userId) return;
     let cancelled = false;
@@ -57,12 +57,12 @@ export function useKeystones() {
         const data = await res.json();
         if (cancelled) return;
         if (!res.ok) throw new Error(data.error);
-        setSnapshot({ userId, keystones: data.keystones, error: null });
+        setSnapshot({ userId, keystones: data.keystones, operator: !!data.operator, error: null });
       })
       .catch((e) => !cancelled && setSnapshot({ userId, keystones: null, error: e.message || "Couldn't load your keystones" }));
     return () => { cancelled = true; };
   }, [ready, authenticated, userId, authedFetch]);
-  return authenticated && snapshot.userId === userId ? { keystones: snapshot.keystones, error: snapshot.error } : { keystones: null, error: null };
+  return authenticated && snapshot.userId === userId ? { keystones: snapshot.keystones, operator: snapshot.operator, error: snapshot.error } : { keystones: null, operator: undefined, error: null };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { findUserMember } from "@/lib/access";
-import { getUser, handleAuthError } from "@/lib/auth";
+import { getUser, handleAuthError, isOperator } from "@/lib/auth";
 import { holdsToken } from "@/lib/chain";
 import {
   keystonePhase,
@@ -27,7 +27,8 @@ const ORDER: Record<PassStatus, number> = { active: 0, received: 0, unknown: 0, 
  * GET /api/me/keystones   (Authorization: Bearer <privy token>)
  *
  * Every keystone the signed-in user has: claimed here and/or currently held
- * on chain by any of their linked wallets.
+ * on chain by any of their linked wallets. `operator`: this account opens the console, so
+ * the page doesn't offer to add a phone to it.
  */
 export async function GET(req: Request) {
   try {
@@ -59,7 +60,7 @@ export async function GET(req: Request) {
       .filter((r): r is NonNullable<typeof r> => r !== null)
       .sort((a, b) => ORDER[a.status] - ORDER[b.status] || (b.claimedAt ?? "").localeCompare(a.claimedAt ?? ""));
 
-    return Response.json({ keystones });
+    return Response.json({ keystones, operator: isOperator(user) });
   } catch (err) {
     return handleAuthError(err);
   }

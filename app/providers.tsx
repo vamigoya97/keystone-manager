@@ -11,7 +11,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
       appId={process.env.NEXT_PUBLIC_PRIVY_APP_ID!}
       config={{
         // Both methods are allowed for the app; each sign-in button opens the modal with
-        // only its audience's method (lib/signIn.ts): SMS for holders, email for operators.
+        // its audience's methods (lib/signIn.ts): SMS or email for holders, email for operators.
         loginMethods: ["sms", "email"],
         // Glass sheet (canvas option A): frosted dark over the page, one white action.
         // The finer palette, radii and typeface are Privy's CSS variables in

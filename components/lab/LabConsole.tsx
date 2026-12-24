@@ -27,10 +27,10 @@ export default function LabConsole({ data }: { data: LabConsoleData }) {
         const slug = path.match(/^\/api\/admin\/keystones\/([^/?]+)$/)?.[1];
         if (slug && data.details[slug]) return structuredClone(data.details[slug]) as T;
       }
-      // Phones come from Privy, which the lab doesn't call: made-up numbers (555-01xx is reserved for fiction).
+      // Contacts come from Privy, which the lab doesn't call: made-up numbers and emails (555-01xx is reserved for fiction).
       const people = method === "GET" && path.match(/^\/api\/admin\/keystones\/([^/?]+)\/members$/)?.[1];
       if (people && data.details[people]) {
-        return { phones: Object.fromEntries(data.details[people].members.map((m, i) => [m.address, `+1555555${String(100 + (i % 100)).padStart(4, "0")}`])), failed: 0 } as T;
+        return { contacts: Object.fromEntries(data.details[people].members.map((m, i) => [m.address, { phone: i % 3 !== 1 ? `+1555555${String(100 + (i % 100)).padStart(4, "0")}` : undefined, email: i % 3 ? `member${i + 1}@example.com` : undefined }])), failed: 0 } as T;
       }
       // Chip links: sample links (the members' chips plus a few still to align), and Add links, Mark as set and Delete in memory. Nothing is signed or saved.
       const chips = path.match(/^\/api\/admin\/keystones\/([^/?]+)\/chips$/)?.[1];

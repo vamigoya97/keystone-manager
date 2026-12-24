@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { MemberContact } from "@/lib/auth";
 import { chipLinked, type ChipRun, type ChipSecurity, type ItemBatch, type Keystone, type Member, type Operator } from "@/lib/keystones";
 import type { Detail } from "./AdminApp";
 import ItemsPanel from "./ItemsPanel";
@@ -55,7 +56,7 @@ type Link = { chipId: string; url: string; createdAt: string; setAt?: string };
 type Status = "new" | "set" | "aligned" | "revoked";
 /** An item: a link nobody has claimed yet, a member, or both once aligned. */
 type Row = { key: string; chipId: string | null; status: Status; link?: Link; member?: Member };
-type SortKey = "item" | "status" | "phone" | "wallet" | "aligned";
+type SortKey = "item" | "status" | "contact" | "wallet" | "aligned";
 
 const STATUS: Record<Status, { label: string; rank: number; help: string }> = {
   new: { label: "New", rank: 0, help: "Link made, not written onto a keystone yet." },
@@ -142,23 +143,23 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
     };
   }, [api, slug, secure]);
 
-  // Phones come from Privy, apart from the rest: the table shows at once and they fill in.
-  const [phones, setPhones] = useState<Record<string, string> | null>(null);
-  const [phonesFailed, setPhonesFailed] = useState(false);
+  // Contacts (phone or email) come from Privy, apart from the rest: the table shows at once and they fill in.
+  const [contacts, setContacts] = useState<Record<string, MemberContact> | null>(null);
+  const [contactsFailed, setContactsFailed] = useState(false);
   const wallets = members.map((m) => m.address).sort().join();
   useEffect(() => {
-    if (!wallets) return setPhones({});
+    if (!wallets) return setContacts({});
     let cancelled = false;
-    api<{ phones: Record<string, string>; failed: number }>(`/api/admin/keystones/${slug}/members`)
+    api<{ contacts: Record<string, MemberContact>; failed: number }>(`/api/admin/keystones/${slug}/members`)
       .then((d) => {
         if (cancelled) return;
-        setPhones(d.phones);
-        setPhonesFailed(d.failed > 0);
+        setContacts(d.contacts);
+        setContactsFailed(d.failed > 0);
       })
       .catch(() => {
         if (cancelled) return;
-        setPhones((p) => p ?? {});
-        setPhonesFailed(true);
+        setContacts((p) => p ?? {});
+        setContactsFailed(true);
       });
     return () => {
       cancelled = true;
@@ -186,12 +187,12 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
   const rows = useMemo(() => {
     // "(555) 010-0199" finds +15550100199.
     const digits = /^[\d\s()+.-]+$/.test(q) ? q.replace(/\D/g, "") : "";
-    const phoneOf = (r: Row) => (r.member ? phones?.[r.member.address] : undefined);
+    const contactOf = (r: Row) => (r.member ? contacts?.[r.member.address] : undefined);
     const value = (r: Row): string | null | undefined => {
       switch (sort.key) {
         case "item": return r.chipId;
         case "status": return String(STATUS[r.status].rank);
-        case "phone": return phoneOf(r);
+        case "contact": return contactOf(r)?.phone ?? contactOf(r)?.email;
         case "wallet": return r.member?.address;
         case "aligned": return r.member?.claimedAt;
       }
@@ -202,9 +203,9 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
     };
     return items
       .filter((r) => !filter || r.status === filter)
-      .filter((r) => !q || (r.chipId ?? "").toLowerCase().includes(q) || !!r.member?.address.includes(q) || (!!digits && (phoneOf(r) ?? "").includes(digits)))
+      .filter((r) => !q || (r.chipId ?? "").toLowerCase().includes(q) || !!r.member?.address.includes(q) || !!contactOf(r)?.email?.toLowerCase().includes(q) || (!!digits && !!contactOf(r)?.phone?.includes(digits)))
       .sort(cmp);
-  }, [items, filter, q, sort.key, sort.dir, phones]);
+  }, [items, filter, q, sort.key, sort.dir, contacts]);
 
   // Only rows on screen count: a tick hidden by the search or filter never acts.
   const chosen = rows.filter((r) => ticked.has(r.key));
@@ -218,9 +219,9 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
 
   function downloadCsv() {
     saveCsv(`${slug}-items`, [
-      ["chip_id", "status", "url", "phone", "wallet", "created_at", "set_at", "aligned_at"],
+      ["chip_id", "status", "url", "phone", "email", "wallet", "created_at", "set_at", "aligned_at"],
       ...(chosen.length ? chosen : rows).map((r) => [
-        r.chipId ?? "", STATUS[r.status].label, r.link?.url ?? "", (r.member && phones?.[r.member.address]) ?? "",
+        r.chipId ?? "", STATUS[r.status].label, r.link?.url ?? "", (r.member && contacts?.[r.member.address]?.phone) ?? "", (r.member && contacts?.[r.member.address]?.email) ?? "",
         r.member?.address ?? "", r.link?.createdAt ?? "", r.link?.setAt ?? "", r.member?.claimedAt ?? "",
       ]),
     ]);
@@ -368,7 +369,7 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
         </div>
         <Input
           aria-label="Search items"
-          placeholder="Search chip, phone or wallet"
+          placeholder="Search chip, contact or wallet"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="h-8 min-w-[200px] flex-1"
@@ -399,13 +400,13 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
           <Button className="h-8" title={chosen.length ? "Copies the ticked items' links, one per line." : "Copies the links, one per line. Tick rows to copy only those."} onClick={() => copy(urls)}>{copied === urls ? "Copied" : copyLabel}</Button>
         )}
         {rows.length > 0 && (
-          <Button className="h-8" title="A spreadsheet of the items shown, or only the ticked ones, with status, link, phone, wallet and dates." onClick={downloadCsv}>{chosen.length ? `CSV (${chosen.length})` : "Download CSV"}</Button>
+          <Button className="h-8" title="A spreadsheet of the items shown, or only the ticked ones, with status, link, phone, email, wallet and dates." onClick={downloadCsv}>{chosen.length ? `CSV (${chosen.length})` : "Download CSV"}</Button>
         )}
       </div>
 
       {error && <Notice tone="bad">{error}</Notice>}
       {note && <Notice>{note}</Notice>}
-      {phonesFailed && <Notice tone="warn">Some phone numbers couldn&apos;t be loaded. Reopen this tab to try again.</Notice>}
+      {contactsFailed && <Notice tone="warn">Some contacts couldn&apos;t be loaded. Reopen this tab to try again.</Notice>}
 
       <div className="max-h-[70vh] overflow-auto rounded-xl border">
         <Table className="min-w-[860px]">
@@ -422,7 +423,7 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
               )}
               <SortHead by="item" sort={sort} help="The chip's ID. The icon beside it copies its link.">Item</SortHead>
               <SortHead by="status" sort={sort} help="New, then Set once you mark it written, then Aligned when a member claims it.">Status</SortHead>
-              <SortHead by="phone" sort={sort} help="The number the member signs in with. Click one to copy it.">Phone</SortHead>
+              <SortHead by="contact" sort={sort} help="The phone number or email the member signs in with, or both if they added the other. Click one to copy it.">Contact</SortHead>
               <SortHead by="wallet" sort={sort} help="The member's wallet, which holds the keystone. Click one to copy it.">Wallet</SortHead>
               <SortHead by="aligned" sort={sort} help="When the member claimed it, with the transaction if there is one.">Aligned</SortHead>
               <TableHead className="text-right">Actions</TableHead>
@@ -444,7 +445,7 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
             )}
             {rows.map((r) => {
               const { member: m, link: l } = r;
-              const phone = m && phones?.[m.address];
+              const contact = m && contacts?.[m.address];
               const dash = <span className="text-muted-foreground">—</span>;
               return (
                 <TableRow key={r.key}>
@@ -480,11 +481,13 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
                     <Badge tone={r.status === "aligned" ? "good" : r.status === "revoked" ? "bad" : r.status === "new" ? "warn" : undefined}>{STATUS[r.status].label}</Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap tabular-nums">
-                    {phone ? (
-                      <button onClick={() => copy(phone)} className="hover:underline" title="Copy phone number">
-                        {copied === phone ? "Copied" : phone}
-                      </button>
-                    ) : m && !phones ? (
+                    {contact ? (
+                      [contact.phone, contact.email].filter((c): c is string => !!c).map((c) => (
+                        <button key={c} onClick={() => copy(c)} className="block max-w-[13rem] truncate hover:underline" title={`Copy ${c}`}>
+                          {copied === c ? "Copied" : c}
+                        </button>
+                      ))
+                    ) : m && !contacts ? (
                       <span className="text-muted-foreground">…</span>
                     ) : (
                       dash

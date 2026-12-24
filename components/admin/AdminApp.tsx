@@ -90,7 +90,7 @@ export default function AdminApp() {
             {gate.status === 403 ? "Not an operator" : "Can't open the console"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {gate.status === 403 ? `${who ?? "This account"} isn't on the operator list.` : gate.message}
+            {gate.status === 403 && user?.phone && user.email ? "This account also has a phone number, so it can't open the console. Sign in with an operator email that has no phone added." : gate.status === 403 ? `${who ?? "This account"} isn't on the operator list.` : gate.message}
           </p>
           <Button className="mt-8" onClick={() => logout()}>
             Sign out

@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { handleAuthError, memberPhones, requireKeystoneOperator } from "@/lib/auth";
+import { handleAuthError, memberContacts, requireKeystoneOperator } from "@/lib/auth";
 import { burnPass, passTokensOf } from "@/lib/chain";
 import { keystoneSigner } from "@/lib/signer";
 import { tokenNetwork } from "@/lib/networks";
@@ -7,8 +7,8 @@ import { chipLinked } from "@/lib/keystones";
 import { getKeystone, listMembers, removeMember, setMemberRevoked, updateKeystone, canonicalSlug } from "@/lib/store";
 
 /**
- * GET → { phones: { [wallet]: number }, failed }
- * The phone each member signed in with, read from Privy (never stored here).
+ * GET → { contacts: { [wallet]: { phone?, email? } }, failed }
+ * The phone and/or email each member signed in with, read from Privy (never stored here).
  * Apart from the keystone itself so a slow lookup doesn't hold up the console.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -16,9 +16,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     const slug = await canonicalSlug((await params).slug);
     await requireKeystoneOperator(req, slug);
     const members = await listMembers(slug);
-    const { phones, failed } = await memberPhones(members.map((m) => m.privyUserId));
-    const byWallet = Object.fromEntries(members.flatMap((m) => { const p = phones.get(m.privyUserId); return p ? [[m.address, p]] : []; }));
-    return Response.json({ phones: byWallet, failed }, { headers: { "Cache-Control": "no-store" } });
+    const { contacts, failed } = await memberContacts(members.map((m) => m.privyUserId));
+    const byWallet = Object.fromEntries(members.flatMap((m) => { const c = contacts.get(m.privyUserId); return c?.phone || c?.email ? [[m.address, c]] : []; }));
+    return Response.json({ contacts: byWallet, failed }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return handleAuthError(err);
   }
