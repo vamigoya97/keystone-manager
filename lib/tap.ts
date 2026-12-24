@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
-import { chipScopeOf, itemKeyScope, type Keystone, type ItemBatch } from "./keystones";
+import { chipDeleted, chipScopeOf, itemKeyScope, type Keystone, type ItemBatch } from "./keystones";
 import { deriveKeys, ntagConfigured, verifySun } from "./ntag424";
 import { recordChipCounter, ReplayError } from "./store";
 
@@ -97,6 +97,7 @@ export async function verifyTapRequest(exp: Keystone, p: TapParams): Promise<Tap
   if ((p.c && !CHIP_ID_RE.test(p.c)) || !verifyTap(chipScopeOf(exp), p.c, p.s)) {
     return { ok: false, status: 403, error: "Keystone couldn't be aligned" };
   }
+  if (p.c && chipDeleted(exp, p.c)) return { ok: false, status: 410, error: "This link is no longer active" };
   return { ok: true, chipId: p.c || "dev" };
 }
 
@@ -117,14 +118,15 @@ export async function setTapSession(slug: string, chipId: string) {
 
 /**
  * The chip that started this browser's tap session for a token, if still valid. Sessions
- * started under one of the token's previous slugs (before a rename) still count.
+ * started under one of the token's previous slugs (before a rename) still count; ones
+ * started from a link the operator has since deleted don't.
  */
 export async function getTapSession(
-  exp: Pick<Keystone, "slug" | "previousSlugs">
+  exp: Pick<Keystone, "slug" | "previousSlugs" | "chipRuns" | "chipsDeleted">
 ): Promise<{ chipId: string } | null> {
   for (const slug of [exp.slug, ...(exp.previousSlugs ?? [])]) {
     const session = await readTapSession(slug);
-    if (session) return session;
+    if (session && !chipDeleted(exp, session.chipId)) return session;
   }
   return null;
 }

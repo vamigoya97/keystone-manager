@@ -270,6 +270,11 @@ export interface Keystone {
    * can't see a link being written, so this is their own record. Operator-only, like chipRuns.
    */
   chipsSet?: Record<string, string>;
+  /**
+   * Chip ID → when the operator deleted its link (ISO). The link is refused from then on, unless a
+   * later batch makes the same ID again. Operator-only, like chipRuns.
+   */
+  chipsDeleted?: Record<string, string>;
   /** Burns and the contract handover done while deleting it, so a retry picks up where it left off. */
   retired?: { burned: number; renounceTx?: string };
 }
@@ -350,7 +355,7 @@ export interface ClaimStyle {
 }
 
 /** What non-holders may see: everything except the gallery itself. */
-export type PublicKeystone = Omit<Keystone, "gallery" | "drops" | "chipRuns" | "chipsSet"> & { galleryCount: number };
+export type PublicKeystone = Omit<Keystone, "gallery" | "drops" | "chipRuns" | "chipsSet" | "chipsDeleted"> & { galleryCount: number };
 
 /** One "Add links" batch: chip IDs prefix + start … start + count - 1 (4-digit numbers), opening baseUrl. */
 export interface ChipRun {
@@ -365,7 +370,23 @@ export interface ChipRun {
 export const runChipIds = (r: Pick<ChipRun, "prefix" | "start" | "count">) =>
   Array.from({ length: r.count }, (_, i) => `${r.prefix}${String(r.start + i).padStart(4, "0")}`);
 
-export function toPublic({ gallery, drops: _d, previousSlugs: _p, chipScope: _c, chipRuns: _r, chipsSet: _s, ...rest }: Keystone): PublicKeystone {
+/** Links that exist now, in the order made: every run's chip IDs, once each, without deleted ones. */
+export function liveChips(k: Pick<Keystone, "chipRuns" | "chipsDeleted">): { chipId: string; run: ChipRun }[] {
+  const out = new Map<string, ChipRun>();
+  for (const run of k.chipRuns ?? []) {
+    for (const id of runChipIds(run)) {
+      const deletedAt = k.chipsDeleted?.[id];
+      if (!out.has(id) && !(deletedAt && run.createdAt <= deletedAt)) out.set(id, run);
+    }
+  }
+  return [...out].map(([chipId, run]) => ({ chipId, run }));
+}
+
+/** Whether an operator deleted this chip's link and hasn't made it again since. */
+export const chipDeleted = (k: Pick<Keystone, "chipRuns" | "chipsDeleted">, chipId: string) =>
+  !!k.chipsDeleted?.[chipId] && !liveChips(k).some((c) => c.chipId === chipId);
+
+export function toPublic({ gallery, drops: _d, previousSlugs: _p, chipScope: _c, chipRuns: _r, chipsSet: _s, chipsDeleted: _x, ...rest }: Keystone): PublicKeystone {
   return { ...rest, galleryCount: gallery.filter((g) => !g.dropId).length };
 }
 

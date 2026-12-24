@@ -1,6 +1,6 @@
 import type { Address } from "viem";
 import { getUser, handleAuthError } from "@/lib/auth";
-import { chipLinked } from "@/lib/keystones";
+import { chipDeleted, chipLinked } from "@/lib/keystones";
 import { checkAccess } from "@/lib/access";
 import { mintTo } from "@/lib/chain";
 import { keystoneSigner } from "@/lib/signer";
@@ -43,6 +43,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     return await withClaimLock(
       [`chip:${slug}:${tap.chipId}`, `wallet:${slug}:${address.toLowerCase()}`],
       async () => {
+        // The link may have been deleted since the keystone was read above.
+        const now = await getMemberKeystone(slug);
+        if (!now || chipDeleted(now, tap.chipId)) {
+          return Response.json({ error: "This link is no longer active" }, { status: 410 });
+        }
+
         const chipOwner = await findMember(slug, { chipId: tap.chipId });
         if (chipOwner && chipOwner.privyUserId !== user.userId) {
           return Response.json(

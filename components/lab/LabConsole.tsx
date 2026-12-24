@@ -32,7 +32,7 @@ export default function LabConsole({ data }: { data: LabConsoleData }) {
       if (people && data.details[people]) {
         return { phones: Object.fromEntries(data.details[people].members.map((m, i) => [m.address, `+1555555${String(100 + (i % 100)).padStart(4, "0")}`])), failed: 0 } as T;
       }
-      // Chip links: sample links (the members' chips plus a few still to align), and Add links and Mark as set in memory. Nothing is signed or saved.
+      // Chip links: sample links (the members' chips plus a few still to align), and Add links, Mark as set and Delete in memory. Nothing is signed or saved.
       const chips = path.match(/^\/api\/admin\/keystones\/([^/?]+)\/chips$/)?.[1];
       if (chips && data.details[chips]) {
         const detail = data.details[chips];
@@ -56,6 +56,11 @@ export default function LabConsole({ data }: { data: LabConsoleData }) {
         if (method === "PATCH") {
           const { chipIds = [], set } = (init.json ?? {}) as { chipIds?: string[]; set?: boolean };
           for (const l of lab.links) if (chipIds.includes(l.chipId)) l.setAt = set ? new Date().toISOString() : undefined;
+          return structuredClone(lab) as T;
+        }
+        if (method === "DELETE") {
+          const { chipIds = [] } = (init.json ?? {}) as { chipIds?: string[] };
+          lab.links = lab.links.filter((l) => l.setAt || !chipIds.includes(l.chipId));
           return structuredClone(lab) as T;
         }
         if (method === "GET") return structuredClone(lab) as T;

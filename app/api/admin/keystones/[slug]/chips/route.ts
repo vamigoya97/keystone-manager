@@ -1,6 +1,6 @@
 import { handleAuthError, requireKeystoneOperator } from "@/lib/auth";
-import { runChipIds, type ChipRun, type Keystone } from "@/lib/keystones";
-import { canonicalSlug, updateKeystone } from "@/lib/store";
+import { liveChips, runChipIds, type ChipRun, type Keystone } from "@/lib/keystones";
+import { canonicalSlug, ClaimBusyError, getKeystone, listMembers, updateKeystone, withClaimLock } from "@/lib/store";
 import { chipUrl } from "@/lib/tap";
 
 /**
@@ -12,22 +12,14 @@ import { chipUrl } from "@/lib/tap";
  * POST { prefix, start, count, baseUrl } → adds a batch, e.g. "GEN-", 1, 3 → GEN-0001 … GEN-0003,
  *   skipping chip IDs that already have a link; → { links, runs, added, skipped }
  * PATCH { chipIds, set }               → marks links as set to a physical keystone (or not); → { links, runs }
+ * DELETE { chipIds }                   → deletes New links (not marked as set, not claimed): they leave the list
+ *   and stop working. Adding the same chip ID again brings it back; → { links, runs }
  */
 
 type Link = { chipId: string; url: string; createdAt: string; setAt?: string };
 
-function allLinks(exp: Keystone): Link[] {
-  const seen = new Set<string>();
-  const out: Link[] = [];
-  for (const run of exp.chipRuns ?? []) {
-    for (const chipId of runChipIds(run)) {
-      if (seen.has(chipId)) continue;
-      seen.add(chipId);
-      out.push({ chipId, url: chipUrl(exp, chipId, run.baseUrl), createdAt: run.createdAt, setAt: exp.chipsSet?.[chipId] });
-    }
-  }
-  return out;
-}
+const allLinks = (exp: Keystone): Link[] =>
+  liveChips(exp).map(({ chipId, run }) => ({ chipId, url: chipUrl(exp, chipId, run.baseUrl), createdAt: run.createdAt, setAt: exp.chipsSet?.[chipId] }));
 
 const tapSecretError = (err: any) =>
   err?.message?.includes("TAP_SECRET") ? Response.json({ error: err.message }, { status: 500 }) : null;
@@ -55,7 +47,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     const updated = await updateKeystone(slug, (e) => {
       const next = { ...e.chipsSet };
       // Only chip IDs this keystone has links for.
-      for (const id of new Set((e.chipRuns ?? []).flatMap(runChipIds))) {
+      for (const { chipId: id } of liveChips(e)) {
         if (!chosen.has(id)) continue;
         if (set) next[id] ??= at;
         else delete next[id];
@@ -64,6 +56,40 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     });
     return Response.json({ links: allLinks(updated), runs: updated.chipRuns ?? [] });
   } catch (err: any) {
+    return tapSecretError(err) ?? handleAuthError(err);
+  }
+}
+
+export async function DELETE(req: Request, { params }: { params: Promise<{ slug: string }> }) {
+  try {
+    const slug = await canonicalSlug((await params).slug);
+    const { exp } = await requireKeystoneOperator(req, slug);
+    const { chipIds } = (await req.json()) as { chipIds?: unknown };
+    const chosen = new Set(Array.isArray(chipIds) ? chipIds : []);
+    const ids = liveChips(exp).map((c) => c.chipId).filter((id) => chosen.has(id));
+    if (!ids.length) return Response.json({ error: "Those links aren't in the list any more. Reload to see the current ones." }, { status: 400 });
+
+    // Same locks as a claim, so a link can't be claimed and deleted at once.
+    return await withClaimLock(ids.map((id) => `chip:${slug}:${id}`), async () => {
+      const claimed = new Set((await listMembers(slug)).map((m) => m.chipId));
+      const taken = ids.filter((id) => claimed.has(id));
+      if (taken.length) {
+        return Response.json({ error: `${taken.join(", ")} already claimed by a member. Only New links can be deleted.` }, { status: 409 });
+      }
+      // Read again: one may have been marked as set since this page loaded.
+      const onKeystone = (await getKeystone(slug))?.chipsSet ?? {};
+      const set = ids.filter((id) => onKeystone[id]);
+      if (set.length) {
+        return Response.json({ error: `${set.join(", ")} marked as set. Only New links can be deleted, so undo set first.` }, { status: 409 });
+      }
+      const updated = await updateKeystone(slug, (e) => {
+        const at = new Date().toISOString();
+        e.chipsDeleted = { ...e.chipsDeleted, ...Object.fromEntries(ids.map((id) => [id, at])) };
+      });
+      return Response.json({ links: allLinks(updated), runs: updated.chipRuns ?? [] });
+    });
+  } catch (err: any) {
+    if (err instanceof ClaimBusyError) return Response.json({ error: "Someone is claiming one of these right now. Try again in a moment." }, { status: 409 });
     return tapSecretError(err) ?? handleAuthError(err);
   }
 }

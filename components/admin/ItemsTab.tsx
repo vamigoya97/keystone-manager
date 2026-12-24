@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { HelpLabel, Tip } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, CheckIcon, ExternalLinkIcon, LinkIcon, LockIcon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, CheckIcon, ExternalLinkIcon, LinkIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
 /**
  * Chips: the chip type (with NTAG 424 programming for secure chips), one table of
@@ -242,6 +242,25 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
     }
   }
 
+  async function remove(key: string, chipIds: string[]) {
+    const n = chipIds.length;
+    const them = n === 1 ? "it" : "them";
+    if (!confirm(`Delete ${n === 1 ? `the link ${chipIds[0]}` : `${n} links`}? ${n === 1 ? "It stops" : "They stop"} working right away, including in a message you already sent. Adding the same number again brings ${them} back.`)) return;
+    setBusy(key);
+    setError(null);
+    setNote(null);
+    try {
+      const d = await api<{ links: Link[]; runs: ChipRun[] }>(`/api/admin/keystones/${slug}/chips`, { method: "DELETE", json: { chipIds } });
+      setLinks(d.links);
+      setRuns(d.runs);
+      setTicked(new Set());
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function act(m: Member, action: "revoke" | "restore" | "release") {
     const who = chipLinked(m.chipId) ? m.chipId : shortAddr(m.address);
     if (
@@ -291,7 +310,7 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
     }
   }
 
-  const legacy = !secure && loaded && links.length === 0 && !!keystone.chipsIssuedAt;
+  const legacy = !secure && loaded && runs.length === 0 && !!keystone.chipsIssuedAt;
   const colSpan = secure ? 6 : 7;
 
   return (
@@ -314,7 +333,7 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
         <AddLinks
           slug={slug}
           runs={runs}
-          first={links.length === 0}
+          first={runs.length === 0}
           onAdded={(d) => {
             setLinks(d.links);
             setRuns(d.runs);
@@ -362,6 +381,18 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
         {!secure && !chosenNew.length && chosenSet.length > 0 && (
           <Button className="h-8" busy={busy === "bulk"} disabled={!!busy} onClick={() => mark("bulk", chosenSet.map((r) => r.chipId!), false)}>
             Undo set ({chosenSet.length})
+          </Button>
+        )}
+        {!secure && chosenNew.length > 0 && (
+          <Button
+            variant="danger"
+            className="h-8"
+            title="Deletes the ticked New links. They stop working."
+            busy={busy === "bulk-delete"}
+            disabled={!!busy}
+            onClick={() => remove("bulk-delete", chosenNew.map((r) => r.chipId!))}
+          >
+            Delete ({chosenNew.length})
           </Button>
         )}
         {toCopy.length > 0 && (
@@ -488,6 +519,19 @@ function ItemsLedger({ detail, onChange, secure }: { detail: Detail; onChange: (
                           title={l.setAt ? `Marked as set ${day(l.setAt)}. Click if it isn't on a keystone after all.` : "Mark this link as written onto its keystone."}
                         >
                           {l.setAt ? "Undo set" : "Mark as set"}
+                        </Button>
+                      )}
+                      {r.status === "new" && l && (
+                        <Button
+                          variant="danger"
+                          className="h-8 px-2"
+                          aria-label={`Delete link ${l.chipId}`}
+                          title="Delete this link. It stops working."
+                          busy={busy === `delete:${l.chipId}`}
+                          disabled={!!busy}
+                          onClick={() => remove(`delete:${l.chipId}`, [l.chipId])}
+                        >
+                          <Trash2Icon className="size-4" aria-hidden />
                         </Button>
                       )}
                       {m?.revoked && unburned.has(m.address) && (
